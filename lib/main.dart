@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'radio_handler.dart';
 import 'release_notes.dart';
 import 'listening_store.dart';
+import 'serial_commands.dart';
 import 'update_service.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -80,6 +81,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   String country='',lang='en',error='';
   int tab=0, request=0;
   SearchCancellation? _searchCancellation;
+  final _prefsWrites=SerialCommands();
+  void refreshHome(VoidCallback action){if(mounted)setState(action);}
   bool loading=false;
   String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
   StreamSubscription<MediaItem?>? mediaSub;
@@ -115,14 +118,31 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   bool checkingUpdate=false;
   final updater=UpdateService();
   Future<void> init() async {
-    final p=await SharedPreferences.getInstance();
-    List<Station> read(String key)=>Station.decodeList(p.getString(key));
+    SharedPreferences p;
+    try{p=await SharedPreferences.getInstance();}catch(e){if(mounted){_preferencesReady=true;await _phoneStartup();}return;}
+    List<Station> read(String key){
+      final raw=p.get(key);
+      if(raw is! String)return [];
+      final result=Station.decodeList(raw);
+      // Preserve the original value locally for recovery before any later save.
+      try{final parsed=jsonDecode(raw);if(parsed is! List||parsed.length!=result.length){if(!p.containsKey('recovery_'+key))unawaited(p.setString('recovery_'+key,raw));}}
+      catch(_){if(!p.containsKey('recovery_'+key))unawaited(p.setString('recovery_'+key,raw));}
+      return result;
+    }
     if(!mounted)return;
-    setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.getString('language')??'en';autoResume=p.getBool('auto_resume')??false;
-      final mode=p.getString('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode:'dark';
-      accentIndex=(p.getInt('appearance_accent')??0).clamp(0,accentPalette.length-1).toInt();
+    setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.get('language') is String?p.get('language') as String:'en';autoResume=p.get('auto_resume')==true;
+      final mode=p.get('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode as String:'dark';
+      accentIndex=(p.get('appearance_accent') is int?p.get('appearance_accent') as int:0).clamp(0,accentPalette.length-1).toInt();
     });
-    try{favoriteGroups=Map<String,dynamic>.from(jsonDecode(p.getString('favorite_groups')??'{}')).map((k,v)=>MapEntry(k,List<String>.from(v as List)));}catch(_){}
+    final rawGroups=p.get('favorite_groups');
+    if(rawGroups is String){
+      try{
+        final map=jsonDecode(rawGroups);
+        if(map is! Map)throw const FormatException('Invalid groups');
+        favoriteGroups={for(final e in map.entries)if(e.key is String&&e.value is List)e.key as String:(e.value as List).whereType<String>().toList()};
+        if(favoriteGroups.length!=map.length&&!p.containsKey('recovery_favorite_groups'))unawaited(p.setString('recovery_favorite_groups',rawGroups));
+      }catch(_){if(!p.containsKey('recovery_favorite_groups'))unawaited(p.setString('recovery_favorite_groups',rawGroups));}
+    }
     _preferencesReady=true;
     await _phoneStartup();
   }
@@ -161,12 +181,14 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     }catch(e){debugPrint('WaveDrive battery setup: $e');}
     finally{_batteryDialogOpen=false;}
   }
-  Future<void> save() async {
-    final p=await SharedPreferences.getInstance();
-    await p.setString('favorites',jsonEncode(favorites.map((s)=>s.toJson()).toList()));
-    radio.refreshChildren('favorites');
-    for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
-    await p.setString('language',lang);
+  Future<void> save(){
+    final snapshot=jsonEncode(favorites.map((s)=>s.toJson()).toList()),language=lang;
+    return _prefsWrites.run(()async{
+      final p=await SharedPreferences.getInstance();
+      await p.setString('favorites',snapshot);await p.setString('language',language);
+      radio.refreshChildren('favorites');
+      for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
+    });
   }
   Future<void> search() async {
     _searchCancellation?.cancel();
