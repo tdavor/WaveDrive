@@ -30,12 +30,17 @@ Future<Uri?> prepareBrandArtwork() async {
     final dir=await getApplicationSupportDirectory();
     final file=File('${dir.path}/wavedrive_brand.webp');
     final data=await rootBundle.load(brandLogo);
-    await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes),flush:true);
+    if(!await file.exists()||await file.length()!=data.lengthInBytes){
+      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes),flush:true);
+    }
     return file.uri;
   }catch(e){debugPrint('WaveDrive artwork: $e');return null;}
 }
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Limit decoded station art retained by Flutter. Visible images remain usable.
+  PaintingBinding.instance.imageCache.maximumSizeBytes=32*1024*1024;
+  PaintingBinding.instance.imageCache.maximumSize=150;
   final fallbackArt=await prepareBrandArtwork().timeout(const Duration(seconds:2),onTimeout:()=>null);
   radio=await AudioService.init(builder:()=>RadioHandler(fallbackArt:fallbackArt),config:const AudioServiceConfig(androidNotificationChannelId:'com.wavedrive.radio.media',androidNotificationChannelName:'WaveDrive media playback',androidNotificationIcon:'drawable/ic_wavedrive_notification',androidNotificationClickStartsActivity:true,androidNotificationOngoing:false,androidStopForegroundOnPause:false));
   final session=await AudioSession.instance;
@@ -87,7 +92,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
   StreamSubscription<MediaItem?>? mediaSub;
   StreamSubscription<int>? historySub;
-  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){setState(()=>current=radio.station(m));}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){final next=radio.station(m),old=current;if(old==null||old.id!=next.id||old.name!=next.name||old.url!=next.url||old.logo!=next.logo||old.country!=next.country||old.codec!=next.codec||old.bitrate!=next.bitrate){setState(()=>current=next);}}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});}
   bool _preferencesReady=false,_phoneStartupDone=false;
   bool autoResume=false;
   String appearanceMode='dark';
@@ -254,8 +259,21 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
         if(manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('You have the latest version','Du har senaste versionen','Imate najnoviju verziju'))));
         return;
       }
-      // Download automatically without a separate modal or download button.
-      // The system installation prompt is the only confirmation.
+      // One explicit in-app approval, just like the intended LionFlow flow.
+      // Android may still require system approval, depending on the device.
+      if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+      final approved=await showDialog<bool>(
+        context:context,
+        builder:(ctx)=>Theme(data:radioTheme,child:AlertDialog(
+          title:Text(tr('Update available','Uppdatering tillgänglig','Dostupna nadogradnja')),
+          content:Text(tr('Install WaveDrive ${update.version}? The update will download and install automatically after approval. Your settings and favorites are preserved.','Installera WaveDrive ${update.version}? Uppdateringen hämtas och installeras automatiskt efter ditt godkännande. Dina inställningar och favoriter behålls.','Instalirati WaveDrive ${update.version}? Nakon odobrenja nadogradnja se automatski preuzima i instalira. Postavke i favoriti ostaju sačuvani.')),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Later','Senare','Kasnije'))),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Update now','Uppdatera nu','Nadogradi sada'))),
+          ],
+        )),
+      );
+      if(approved!=true||!mounted)return;
       _updateAttempted=true;
       await updater.download(update);
       if(!mounted)return;
@@ -263,7 +281,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       await _presentReadyUpdate();
     }catch(e){
       debugPrint('WaveDrive update: $e');
-      if(mounted&&manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check or download failed','Uppdateringen kunde inte kontrolleras eller hämtas','Provjera ili preuzimanje nadogradnje nije uspjelo'))));
+      if(mounted&&(manual||_updateAttempted))ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check or download failed','Uppdateringen kunde inte kontrolleras eller hämtas','Provjera ili preuzimanje nadogradnje nije uspjelo'))));
     }finally{checkingUpdate=false;}
   }
   Future<void> showSettings() async {
