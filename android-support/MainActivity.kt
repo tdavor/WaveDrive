@@ -18,6 +18,18 @@ class MainActivity : AudioServiceActivity() {
     private val channelName = "wavedrive/update"
     private var downloading = false
     private val updatePermissionRequest = 9051
+    private val speechRequest = 9052
+    private val bluetoothRequest = 9053
+    private var speechResult: MethodChannel.Result? = null
+    private var bluetoothResult: MethodChannel.Result? = null
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == bluetoothRequest) {
+            bluetoothResult?.success(WaveBluetooth.allowed(this))
+            bluetoothResult = null
+        }
+    }
     private val apkFile get() = File(cacheDir, "updates/wavedrive.apk")
 
     override fun onResume() {
@@ -33,6 +45,12 @@ class MainActivity : AudioServiceActivity() {
     @Deprecated("Android permission settings return through the activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == speechRequest) {
+            val result = speechResult
+            speechResult = null
+            result?.success(if (resultCode == RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null)
+            return
+        }
         if (requestCode == updatePermissionRequest && Build.VERSION.SDK_INT >= 26 &&
             packageManager.canRequestPackageInstalls()) {
             try {
@@ -66,6 +84,47 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "speechSearch" -> {
+                        if (speechResult != null) {
+                            result.error("BUSY", "Voice search already open", null)
+                        } else {
+                            try {
+                                val locale = when (call.argument<String>("language")) {
+                                    "sv" -> "sv-SE"
+                                    "hr" -> "hr-HR"
+                                    else -> "en-US"
+                                }
+                                val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, locale)
+                                    .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                                speechResult = result
+                                startActivityForResult(intent, speechRequest)
+                            } catch (e: Exception) {
+                                speechResult = null
+                                result.error("SPEECH", e.message, null)
+                            }
+                        }
+                    }
+                    "bluetoothRead" -> result.success(WaveBluetooth.read(this))
+                    "bluetoothPermission" -> {
+                        if (WaveBluetooth.allowed(this)) result.success(true)
+                        else if (bluetoothResult != null) result.error("BUSY", "Permission request active", null)
+                        else {
+                            bluetoothResult = result
+                            try {
+                                requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), bluetoothRequest)
+                            } catch (e: Exception) {
+                                bluetoothResult = null
+                                result.error("BLUETOOTH", e.message, null)
+                            }
+                        }
+                    }
+                    "bluetoothSave" -> {
+                        try {
+                            result.success(WaveBluetooth.save(this, call.argument<Boolean>("enabled") ?: false, call.argument<String>("address")))
+                        } catch (e: Exception) { result.error("BLUETOOTH", e.message, null) }
+                    }
                     "alarmRead" -> result.success(RadioAlarm.read(this))
                     "alarmPermission" -> {
                         try {

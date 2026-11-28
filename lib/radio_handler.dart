@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
+import 'listening_store.dart';
 import 'car_artwork.dart';
 
 class RadioHandler extends BaseAudioHandler {
@@ -15,6 +16,8 @@ class RadioHandler extends BaseAudioHandler {
   final equalizer=AndroidEqualizer();
   late final player=AudioPlayer(audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
   final api=RadioApi();
+  final listening=ListeningStore();
+  void _recordListening()=>listening.observe(current,nowPlaying.value,_wanted&&!_opening&&!_recovering&&_failure==null&&player.playing&&player.processingState==ProcessingState.ready);
   List<Station> _active=[];
   final Map<String,Station> _browseStations={};
   final Map<String,List<Station>> _browseLists={};
@@ -100,6 +103,7 @@ class RadioHandler extends BaseAudioHandler {
     player.playerStateStream.listen(_observe);
   }
   void _broadcast(){
+    _recordListening();
     final active=_failure==null&&_wanted&&(_opening||_recovering||player.playing);
     final processing=_failure!=null?AudioProcessingState.error:(_wanted&&(_opening||_recovering||player.processingState==ProcessingState.idle))?AudioProcessingState.buffering:const {ProcessingState.idle:AudioProcessingState.idle,ProcessingState.loading:AudioProcessingState.loading,ProcessingState.buffering:AudioProcessingState.buffering,ProcessingState.ready:AudioProcessingState.ready,ProcessingState.completed:AudioProcessingState.completed}[player.processingState]!;
     playbackState.add(PlaybackState(
@@ -110,7 +114,7 @@ class RadioHandler extends BaseAudioHandler {
       processingState:processing,
       playing:active,updatePosition:player.position,bufferedPosition:player.bufferedPosition,speed:player.speed));
   }
-  MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name});
+  MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name,'bitrate':s.bitrate,'codec':s.codec});
   MediaItem _playingItem(Station s){
     final base=item(s);
     final song=nowPlaying.value;
@@ -129,7 +133,7 @@ class RadioHandler extends BaseAudioHandler {
     'news':['News','Nyheter','Vijesti'],'pop':['Pop','Pop','Pop'],'rock':['Rock','Rock','Rock'],'dance':['Dance','Dans','Dance'],'jazz':['Jazz','Jazz','Jazz'],'classical':['Classical','Klassiskt','Klasična'],'80s':['80s','80-tal','80-e'],'90s':['90s','90-tal','90-e'],'local':['Local','Lokalt','Lokalno'],
   };
   MediaItem _folder(String id,String title)=>MediaItem(id:id,title:title,artUri:artwork.logo,playable:false);
-  Station station(MediaItem m)=>Station(m.id,m.extras?['stationName'] as String? ?? m.title,m.extras?['url'] as String? ?? '',m.extras?['country'] as String? ?? '',m.extras?['logo'] as String? ?? '');
+  Station station(MediaItem m)=>Station(m.id,m.extras?['stationName'] as String? ?? m.title,m.extras?['url'] as String? ?? '',m.extras?['country'] as String? ?? '',m.extras?['logo'] as String? ?? '',bitrate:(m.extras?['bitrate'] as num?)?.toInt()??0,codec:m.extras?['codec'] as String? ?? '');
   Future<List<Station>> stored(String key) async {
     final p=await SharedPreferences.getInstance();await p.reload();
     return (jsonDecode(p.getString(key)??'[]') as List).map((j)=>Station.fromJson(Map<String,dynamic>.from(j))).toList();
@@ -204,6 +208,7 @@ class RadioHandler extends BaseAudioHandler {
     final generation=++_generation;
     _cancelTimers();_wanted=true;_attempt=0;_failure=null;_recovering=false;_opening=true;
     _active=list.isEmpty?[s]:List.of(list);
+    listening.observe(null,null,false);
     current=s;nowPlaying.add(null);mediaItem.add(_playingItem(s));
     unawaited(_preparePlayingArtwork(s,generation));
     await _connect(s,generation);
@@ -235,6 +240,7 @@ class RadioHandler extends BaseAudioHandler {
         if(nowPlaying.value==title)return;
         nowPlaying.add(title);
         mediaItem.add(_playingItem(s));
+        _recordListening();
       });
       // Keep the session in buffering until play has been requested. Never
       // advertise idle during a reconnect, since idle stops AudioService.
@@ -271,6 +277,7 @@ class RadioHandler extends BaseAudioHandler {
   @override Future<void> stop() async {
     setSleepTimer(null);
     ++_generation;_wanted=false;_opening=false;_recovering=false;_failure=null;_cancelTimers();
+    listening.observe(null,null,false);
     await _icySub?.cancel();_icySub=null;
     await player.stop();await super.stop();
   }
@@ -293,7 +300,7 @@ class RadioHandler extends BaseAudioHandler {
   @override Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {
     final q=query.trim().replaceAll(RegExp(r'\\s+'),' ');
     if(q.isEmpty){await play();return;}
-    final saved=[...await stored('favorites'),...await stored('recent')];
+    final saved=[...await stored('favorites'),...await stored('recent'),...await stored('custom_stations')];
     final exact=saved.where((s)=>s.name.toLowerCase()==q.toLowerCase()).toList();
     if(exact.isNotEmpty){await select(exact.first,saved);return;}
     try{

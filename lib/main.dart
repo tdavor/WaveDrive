@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'radio_handler.dart';
 import 'release_notes.dart';
+import 'listening_store.dart';
 import 'update_service.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -14,9 +15,10 @@ import 'package:audio_session/audio_session.dart';
 import 'radio_api.dart';
 
 part 'features.dart';
+part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.1.2';
+const appVersion='1.2.0';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -71,7 +73,7 @@ class RadioHome extends StatefulWidget {
 }
 class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   final api=RadioApi(), query=TextEditingController();
-  List<Station> stations=[], favorites=[], recent=[];
+  List<Station> stations=[], favorites=[], recent=[], customStations=[];
   Map<String,List<String>> favoriteGroups={};
   String? selectedGroup;
   Station? current;
@@ -84,6 +86,18 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){setState(()=>current=radio.station(m));}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});}
   bool _preferencesReady=false,_phoneStartupDone=false;
   bool autoResume=false;
+  String appearanceMode='dark';
+  int accentIndex=0;
+  final accentPalette=const [Color(0xff38bdf8),Color(0xff34d399),Color(0xfffbbf24),Color(0xfff472b6),Color(0xffa78bfa),Color(0xfffb923c)];
+  bool get lightTheme=>appearanceMode=='light'||(appearanceMode=='system'&&WidgetsBinding.instance.platformDispatcher.platformBrightness==Brightness.light);
+  Color get cyan=>lightTheme?Color.lerp(accentPalette[accentIndex],Colors.black,.38)!:accentPalette[accentIndex];
+  Color get background=>lightTheme?const Color(0xfff8fafc):appearanceMode=='black'?Colors.black:const Color(0xff101520);
+  Color get panel=>lightTheme?const Color(0xffe6edf3):appearanceMode=='black'?const Color(0xff161616):const Color(0xff202937);
+  Color get muted=>lightTheme?Colors.black54:Colors.white60;
+  Color get mutedStrong=>lightTheme?Colors.black87:Colors.white70;
+  Color get miniPanel=>lightTheme?const Color(0xffdce9f1):appearanceMode=='black'?const Color(0xff171717):const Color(0xff26364a);
+  @override void didChangePlatformBrightness(){if(mounted&&appearanceMode=='system')setState((){});}
+
   @override void didChangeAppLifecycleState(AppLifecycleState state){
     if(state==AppLifecycleState.resumed){
       unawaited(_phoneStartup());
@@ -103,7 +117,10 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     final p=await SharedPreferences.getInstance();
     List<Station> read(String key)=>(jsonDecode(p.getString(key)??'[]') as List).map((j)=>Station.fromJson(Map<String,dynamic>.from(j))).toList();
     if(!mounted)return;
-    setState((){favorites=read('favorites');recent=read('recent');lang=p.getString('language')??'en';autoResume=p.getBool('auto_resume')??false;});
+    setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.getString('language')??'en';autoResume=p.getBool('auto_resume')??false;
+      final mode=p.getString('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode:'dark';
+      accentIndex=(p.getInt('appearance_accent')??0).clamp(0,accentPalette.length-1).toInt();
+    });
     try{favoriteGroups=Map<String,dynamic>.from(jsonDecode(p.getString('favorite_groups')??'{}')).map((k,v)=>MapEntry(k,List<String>.from(v as List)));}catch(_){}
     _preferencesReady=true;
     await _phoneStartup();
@@ -153,19 +170,22 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Future<void> search() async {
     final id=++request;
     setState((){loading=true;error='';});
-    try {final result=await api.search(query.text,country);if(mounted&&id==request)setState(()=>stations=result);}
-    catch(_){if(mounted&&id==request)setState(()=>error=tr('Directory unavailable','Radiokatalogen är otillgänglig','Katalog nije dostupan'));}
+    final term=query.text.trim().toLowerCase();
+    final selectedCountry=country.isEmpty?'':countryName(country).toLowerCase();
+    final local=customStations.where((s)=>(term.isEmpty||s.name.toLowerCase().contains(term))&&(selectedCountry.isEmpty||s.country.toLowerCase()==selectedCountry||s.country.toLowerCase()==country.toLowerCase())).toList();
+    try {final result=await api.search(query.text,country);if(mounted&&id==request)setState(()=>stations=[...local,...result.where((s)=>!local.any((x)=>x.url==s.url))]);}
+    catch(_){if(mounted&&id==request)setState((){stations=local;if(local.isEmpty)error=tr('Directory unavailable','Radiokatalogen är otillgänglig','Katalog nije dostupan');});}
     finally{if(mounted&&id==request)setState(()=>loading=false);}
   }
   Future<void> play(Station s) async {
     setState((){current=s;error='';});
     try {
-      await radio.select(s,tab==1?(selectedGroup==null?favorites:favorites.where((x)=>favoriteGroups[selectedGroup]?.contains(x.id)==true).toList()):tab==2?recent:stations);
+      final list=tab==1?(selectedGroup==null?favorites:favorites.where((x)=>favoriteGroups[selectedGroup]?.contains(x.id)==true).toList()):tab==2?recent:stations;
+      await radio.select(s,list.any((x)=>x.id==s.id)?list:[s,...list]);
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
   @override void dispose(){WidgetsBinding.instance.removeObserver(this);mediaSub?.cancel();historySub?.cancel();query.dispose();super.dispose();}
-  static const panel=Color(0xff202937), cyan=Color(0xff38bdf8);
   Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
   String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
   final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
@@ -184,7 +204,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   }
   void chooseCountry(String c){setState(()=>country=c);search();}
   void skip(int delta){unawaited(delta<0?radio.skipToPrevious():radio.skipToNext());}
-  ThemeData get radioTheme=>ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:const Color(0xff101520),colorScheme:ColorScheme.fromSeed(seedColor:cyan,brightness:Brightness.dark));
+  ThemeData get radioTheme=>(lightTheme?ThemeData.light(useMaterial3:true):ThemeData.dark(useMaterial3:true)).copyWith(scaffoldBackgroundColor:background,colorScheme:ColorScheme.fromSeed(seedColor:accentPalette[accentIndex],brightness:lightTheme?Brightness.light:Brightness.dark));
   bool _updateReady=false,_updateAttempted=false,_presentingUpdate=false;
   Future<void> _presentReadyUpdate() async {
     if(playStoreBuild||!mounted||!_updateReady||_presentingUpdate||
@@ -222,15 +242,15 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     }finally{checkingUpdate=false;}
   }
   Future<void> showSettings() async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(routeContext)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
-      return Scaffold(
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(routeContext)=>StatefulBuilder(builder:(ctx,refresh){
+      return Theme(data:radioTheme,child:Scaffold(
         appBar:AppBar(title:Text(tr('Settings','Inställningar','Postavke'))),
         body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
-          Text(tr('Playback','Uppspelning','Reprodukcija'),style:const TextStyle(color:cyan,fontWeight:FontWeight.bold)),
+          Text(tr('Playback','Uppspelning','Reprodukcija'),style:TextStyle(color:cyan,fontWeight:FontWeight.bold)),
           StreamBuilder<DateTime?>(stream:radio.sleepDeadline,initialData:radio.sleepDeadline.value,builder:(context,snapshot){
             final deadline=snapshot.data;
             return ListTile(
-              leading:const Icon(Icons.bedtime_outlined,color:cyan),
+              leading:Icon(Icons.bedtime_outlined,color:cyan),
               title:Text(tr('Sleep timer','Insomningstimer','Timer za spavanje')),
               subtitle:deadline==null?Text(tr('Off','Av','Isključeno')):StreamBuilder<int>(
                 stream:Stream.periodic(const Duration(seconds:1),(i)=>i),
@@ -251,7 +271,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
             );
           }),
           SwitchListTile(
-            secondary:const Icon(Icons.play_circle_outline,color:cyan),
+            secondary:Icon(Icons.play_circle_outline,color:cyan),
             title:Text(tr('Auto resume','Automatisk återupptagning','Automatski nastavak')),
             subtitle:Text(tr('Play the last station when WaveDrive starts','Spela senaste stationen när WaveDrive startar','Pokreni posljednju stanicu pri otvaranju WaveDrivea')),
             value:autoResume,
@@ -261,25 +281,31 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
               final prefs=await SharedPreferences.getInstance();await prefs.setBool('auto_resume',value);
             },
           ),
-          ListTile(leading:const Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
-          ListTile(leading:const Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
-          ListTile(leading:const Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
-          ListTile(leading:const Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
-          ListTile(leading:const Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
-          ListTile(leading:const Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
-          ListTile(leading:const Icon(Icons.new_releases_outlined,color:cyan),title:Text(tr("What's new","Nyheter","Što je novo")),onTap:()=>showWhatsNew(manual:true)),
+          ListTile(leading:Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
+          ListTile(leading:Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
+          ListTile(leading:Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
+          ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
+          ListTile(leading:Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
+          ListTile(leading:Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
+          ListTile(leading:Icon(Icons.history,color:cyan),title:Text(tr('Song history','Låthistorik','Povijest pjesama')),onTap:songHistoryPage),
+          ListTile(leading:Icon(Icons.bar_chart,color:cyan),title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),onTap:listeningStatisticsPage),
+          ListTile(leading:Icon(Icons.add_circle_outline,color:cyan),title:Text(tr('Custom stations','Egna stationer','Vlastite stanice')),onTap:customStationsPage),
+          ListTile(leading:Icon(Icons.bluetooth_audio,color:cyan),title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),onTap:bluetoothPage),
+          ListTile(leading:Icon(Icons.info_outline,color:cyan),title:Text(tr('Stream information','Ströminformation','Informacije o streamu')),onTap:current==null?null:()=>streamInfo(current!)),
+          ListTile(leading:Icon(Icons.palette_outlined,color:cyan),title:Text(tr('Appearance','Utseende','Izgled')),onTap:()async{await appearancePage();if(ctx.mounted)refresh((){});}),
+          ListTile(leading:Icon(Icons.new_releases_outlined,color:cyan),title:Text(tr("What's new","Nyheter","Što je novo")),onTap:()=>showWhatsNew(manual:true)),
           const Divider(),
-          Text(tr('General','Allmänt','Općenito'),style:const TextStyle(color:cyan,fontWeight:FontWeight.bold)),
-          ListTile(leading:const Icon(Icons.language,color:cyan),title:Text(tr('Language','Språk','Jezik')),trailing:DropdownButton<String>(
+          Text(tr('General','Allmänt','Općenito'),style:TextStyle(color:cyan,fontWeight:FontWeight.bold)),
+          ListTile(leading:Icon(Icons.language,color:cyan),title:Text(tr('Language','Språk','Jezik')),trailing:DropdownButton<String>(
             value:lang,items:const [DropdownMenuItem(value:'en',child:Text('English')),DropdownMenuItem(value:'sv',child:Text('Svenska')),DropdownMenuItem(value:'hr',child:Text('Hrvatski'))],
             onChanged:(value){if(value==null||!mounted)return;setState(()=>lang=value);refresh((){});unawaited(save());},
           )),
-          ListTile(leading:const Icon(Icons.battery_charging_full,color:cyan),title:Text(tr('Battery settings','Batteriinställningar','Postavke baterije')),onTap:(){Navigator.pop(routeContext);unawaited(batterySetup(manual:true));}),
-          if(!playStoreBuild)ListTile(leading:const Icon(Icons.system_update,color:cyan),title:Text(tr('Check for updates','Sök uppdateringar','Provjeri nadogradnje')),onTap:(){Navigator.pop(routeContext);unawaited(checkUpdate(manual:true));}),
+          ListTile(leading:Icon(Icons.battery_charging_full,color:cyan),title:Text(tr('Battery settings','Batteriinställningar','Postavke baterije')),onTap:(){Navigator.pop(routeContext);unawaited(batterySetup(manual:true));}),
+          if(!playStoreBuild)ListTile(leading:Icon(Icons.system_update,color:cyan),title:Text(tr('Check for updates','Sök uppdateringar','Provjeri nadogradnje')),onTap:(){Navigator.pop(routeContext);unawaited(checkUpdate(manual:true));}),
           const Divider(),
-          Text(tr('Support','Stöd','Podrška'),style:const TextStyle(color:cyan,fontWeight:FontWeight.bold)),
+          Text(tr('Support','Stöd','Podrška'),style:TextStyle(color:cyan,fontWeight:FontWeight.bold)),
           ListTile(
-            leading:const Icon(Icons.coffee_outlined,color:cyan),
+            leading:Icon(Icons.coffee_outlined,color:cyan),
             title:const Text('Buy Me a Coffee'),
             subtitle:Text(tr('Support WaveDrive voluntarily','Stöd WaveDrive frivilligt','Dobrovoljno podrži WaveDrive')),
             trailing:const Icon(Icons.open_in_new),
@@ -288,14 +314,14 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
               if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not open link','Kunde inte öppna länken','Poveznica se ne može otvoriti'))));
             },
           ),
-          ListTile(leading:const Icon(Icons.privacy_tip_outlined,color:cyan),title:Text(tr('Privacy policy','Integritetspolicy','Pravila privatnosti')),trailing:const Icon(Icons.open_in_new),onTap:() async {
+          ListTile(leading:Icon(Icons.privacy_tip_outlined,color:cyan),title:Text(tr('Privacy policy','Integritetspolicy','Pravila privatnosti')),trailing:const Icon(Icons.open_in_new),onTap:() async {
             try{if(await launchUrl(Uri.parse(privacyUrl),mode:LaunchMode.externalApplication))return;}catch(_){}
             if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not open link','Kunde inte öppna länken','Poveznica se ne može otvoriti'))));
           }),
-          ListTile(leading:const Icon(Icons.info_outline,color:cyan),title:Text(tr('About','Om','O aplikaciji')),onTap:(){Navigator.pop(routeContext);showAbout();})
+          ListTile(leading:Icon(Icons.info_outline,color:cyan),title:Text(tr('About','Om','O aplikaciji')),onTap:(){Navigator.pop(routeContext);showAbout();})
         ])),
-      );
-    }))));
+      ));
+    })));
   }
   void showAbout(){
     showDialog<void>(context:context,builder:(_)=>Theme(data:radioTheme,child:AlertDialog(
@@ -310,24 +336,25 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     )));
   }
   void openPlayer([Station? selected]){
-    if(selected!=null&&selected.id!=radio.current?.id){unawaited(play(selected));}
+    if(selected!=null&&(selected.id!=radio.current?.id||selected.url!=radio.current?.url)){unawaited(play(selected));}
     else if(selected!=null&&!radio.playbackState.value.playing){unawaited(radio.play());}
     Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>Theme(data:radioTheme,child:Scaffold(
-      appBar:AppBar(backgroundColor:const Color(0xff101520),title:Text(tr('Now playing','Spelas nu','Trenutno svira'))),
+      appBar:AppBar(backgroundColor:background,title:Text(tr('Now playing','Spelas nu','Trenutno svira'))),
       body:SafeArea(child:StreamBuilder<MediaItem?>(stream:radio.mediaItem,initialData:radio.mediaItem.value,builder:(context,snapshot){
         final m=snapshot.data;
         final s=m==null?selected??current:radio.station(m);
         if(s==null)return const SizedBox.shrink();
         final song=m!=null&&m.title!=s.name?m.title:null;
         return LayoutBuilder(builder:(context,limits)=>SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:BoxConstraints(minHeight:limits.maxHeight>48?limits.maxHeight-48:0),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-          const Row(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.circle,color:cyan,size:9),SizedBox(width:6),Text('LIVE',style:TextStyle(color:cyan,letterSpacing:2,fontWeight:FontWeight.bold))]),
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.circle,color:cyan,size:9),SizedBox(width:6),Text('LIVE',style:TextStyle(color:cyan,letterSpacing:2,fontWeight:FontWeight.bold))]),
           const SizedBox(height:28),
           artwork(s,size:(limits.maxWidth-48).clamp(100.0,300.0).toDouble()),
           const SizedBox(height:28),
           Text(s.name,textAlign:TextAlign.center,style:const TextStyle(fontSize:28,fontWeight:FontWeight.w800)),
-          const SizedBox(height:6),Text(s.country,style:const TextStyle(color:Colors.white60)),
+          const SizedBox(height:6),Text(s.country,style:TextStyle(color:muted)),
+          TextButton.icon(onPressed:()=>streamInfo(s),icon:const Icon(Icons.info_outline,size:18),label:Text(tr('Stream information','Ströminformation','Informacije o streamu'))),
           const SizedBox(height:24),
-          Text(song??tr('Song information unavailable','Låtinformation saknas','Podaci o pjesmi nisu dostupni'),textAlign:TextAlign.center,style:TextStyle(fontSize:20,color:song==null?Colors.white54:cyan,fontWeight:FontWeight.w600)),
+          Text(song??tr('Song information unavailable','Låtinformation saknas','Podaci o pjesmi nisu dostupni'),textAlign:TextAlign.center,style:TextStyle(fontSize:20,color:song==null?muted:cyan,fontWeight:FontWeight.w600)),
           const SizedBox(height:28),
           StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,state){
             final playing=state.data?.playing??false;
@@ -351,16 +378,16 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     final list=tab==1?(selectedGroup==null?favorites:favorites.where((s)=>favoriteGroups[selectedGroup]?.contains(s.id)==true).toList()):tab==2?recent:stations;
     final theme=radioTheme;
     return Theme(data:theme,child:Scaffold(
-      appBar:AppBar(backgroundColor:const Color(0xff101520),title:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.asset(brandLogo,width:38,height:38,fit:BoxFit.contain)),const SizedBox(width:8),const Text('Wave',style:TextStyle(fontWeight:FontWeight.w800)),const Text('Drive',style:TextStyle(color:cyan,fontWeight:FontWeight.w800))]),actions:[IconButton(icon:const Icon(Icons.settings_outlined),tooltip:tr('Settings','Inställningar','Postavke'),onPressed:showSettings)]),
+      appBar:AppBar(backgroundColor:background,title:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.asset(brandLogo,width:38,height:38,fit:BoxFit.contain)),const SizedBox(width:8),const Text('Wave',style:TextStyle(fontWeight:FontWeight.w800)),Text('Drive',style:TextStyle(color:cyan,fontWeight:FontWeight.w800))]),actions:[IconButton(icon:const Icon(Icons.settings_outlined),tooltip:tr('Settings','Inställningar','Postavke'),onPressed:showSettings)]),
       body:SafeArea(child:Column(children:[
         Expanded(child:CustomScrollView(slivers:[
           if(tab==0) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Your road. Your radio.',style:TextStyle(color:Colors.white70)),
+            Text('Your road. Your radio.',style:TextStyle(color:mutedStrong)),
             const SizedBox(height:18),
-            TextField(controller:query,textInputAction:TextInputAction.search,onSubmitted:(_)=>search(),decoration:InputDecoration(filled:true,fillColor:panel,prefixIcon:const Icon(Icons.search),hintText:tr('Search radio stations...','Sök radiostationer...','Traži radio stanice...'),suffixIcon:IconButton(onPressed:search,icon:const Icon(Icons.arrow_forward)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
+            TextField(controller:query,textInputAction:TextInputAction.search,onSubmitted:(_)=>search(),decoration:InputDecoration(filled:true,fillColor:panel,prefixIcon:const Icon(Icons.search),hintText:tr('Search radio stations...','Sök radiostationer...','Traži radio stanice...'),suffixIcon:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(onPressed:voiceSearch,icon:Icon(Icons.mic_none,color:cyan),tooltip:tr('Voice search','Röstsökning','Glasovno traženje')),IconButton(onPressed:search,icon:const Icon(Icons.arrow_forward))]),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
             const SizedBox(height:8),
             Row(children:[
-              const Icon(Icons.public,color:Colors.white60,size:18),
+              Icon(Icons.public,color:muted,size:18),
               const SizedBox(width:8),
               Expanded(child:DropdownButtonHideUnderline(child:DropdownButton<String>(
                 value:country,isExpanded:true,
@@ -374,15 +401,15 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           if(loading&&tab==0)const SliverToBoxAdapter(child:LinearProgressIndicator()),
           if(tab==0&&!loading&&error.isEmpty&&stations.isEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(tr('No stations found','Inga stationer hittades','Nema pronađenih stanica')))),
           if(error.isNotEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(error))),
-          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:Colors.white60),onPressed:(){setState((){if(liked){favorites.removeWhere((x)=>x.id==s.id);}else{favorites.add(s);}});save();}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
+          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:(){setState((){if(liked){favorites.removeWhere((x)=>x.id==s.id);}else{favorites.add(s);}});save();}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
         ])),
-        if(current!=null) Container(margin:const EdgeInsets.fromLTRB(12,4,12,8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xff26364a),borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(tr('NOW PLAYING','SPELAS NU','TRENUTNO SVIRA'),style:const TextStyle(color:cyan,fontSize:10,letterSpacing:1.5)),
+        if(current!=null) Container(margin:const EdgeInsets.fromLTRB(12,4,12,8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:miniPanel,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(tr('NOW PLAYING','SPELAS NU','TRENUTNO SVIRA'),style:TextStyle(color:cyan,fontSize:10,letterSpacing:1.5)),
           const SizedBox(height:8),
-          Row(children:[InkWell(onTap:()=>openPlayer(),child:artwork(current!,size:48)),const SizedBox(width:10),Expanded(child:InkWell(onTap:()=>openPlayer(),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(current!.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),StreamBuilder<String?>(stream:radio.nowPlaying,initialData:radio.nowPlaying.value,builder:(context,snapshot)=>Text(snapshot.data??current!.country,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white60,fontSize:12)))]))),IconButton(onPressed:()=>skip(-1),icon:const Icon(Icons.skip_previous)),StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,snapshot)=>IconButton(icon:Icon(snapshot.data?.playing==true?Icons.pause_circle_filled:Icons.play_circle_filled,color:cyan,size:36),onPressed:(){if(radio.playbackState.value.playing){radio.pause();}else{radio.play();}})),IconButton(onPressed:()=>skip(1),icon:const Icon(Icons.skip_next))])
+          Row(children:[InkWell(onTap:()=>openPlayer(),child:artwork(current!,size:48)),const SizedBox(width:10),Expanded(child:InkWell(onTap:()=>openPlayer(),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(current!.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),StreamBuilder<String?>(stream:radio.nowPlaying,initialData:radio.nowPlaying.value,builder:(context,snapshot)=>Text(snapshot.data??current!.country,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)))]))),IconButton(onPressed:()=>skip(-1),icon:const Icon(Icons.skip_previous)),StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,snapshot)=>IconButton(icon:Icon(snapshot.data?.playing==true?Icons.pause_circle_filled:Icons.play_circle_filled,color:cyan,size:36),onPressed:(){if(radio.playbackState.value.playing){radio.pause();}else{radio.play();}})),IconButton(onPressed:()=>skip(1),icon:const Icon(Icons.skip_next))])
         ]))
       ])),
-      bottomNavigationBar:NavigationBar(backgroundColor:panel,indicatorColor:const Color(0xff29475a),selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr('Home','Hem','Početna')),NavigationDestination(icon:const Icon(Icons.favorite_border),label:tr('Favorites','Favoriter','Omiljene')),NavigationDestination(icon:const Icon(Icons.history),label:tr('Recent','Senaste','Nedavno'))])
+      bottomNavigationBar:NavigationBar(backgroundColor:panel,indicatorColor:appearanceMode=='dark'&&accentIndex==0?const Color(0xff29475a):cyan.withValues(alpha:.22),selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr('Home','Hem','Početna')),NavigationDestination(icon:const Icon(Icons.favorite_border),label:tr('Favorites','Favoriter','Omiljene')),NavigationDestination(icon:const Icon(Icons.history),label:tr('Recent','Senaste','Nedavno'))])
     ));
   }
 }

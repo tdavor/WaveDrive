@@ -30,6 +30,8 @@ s=p.read_text().replace('</application>','<provider android:name=".StationArtwor
 s=s.replace('<application','<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application',1)
 s=s.replace('</application>','''<receiver android:name=".RadioAlarmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
 <receiver android:name=".WaveDriveWidget" android:exported="false" android:label="WaveDrive"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/wavedrive_widget_info"/></receiver></application>''')
+s=s.replace('<application','<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/><uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/><application',1)
+s=s.replace('</application>','<receiver android:name=".WaveBluetoothReceiver" android:exported="true" android:permission="android.permission.BLUETOOTH_PRIVILEGED"><intent-filter><action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED"/><action android:name="android.bluetooth.action.LE_AUDIO_CONNECTION_STATE_CHANGED"/></intent-filter></receiver></application>')
 s=s.replace('</application>','<receiver android:name=".WaveUpdateResultReceiver" android:exported="false"/></application>')
 p.write_text(s)
 (res/'layout').mkdir(parents=True,exist_ok=True)
@@ -51,6 +53,7 @@ copyfile('android-support/MainActivity.kt',activity)
 copyfile('android-support/StationArtworkProvider.kt',activity.with_name('StationArtworkProvider.kt'))
 copyfile('android-support/RadioExtras.kt',activity.with_name('RadioExtras.kt'))
 copyfile('android-support/WaveUpdateInstaller.kt',activity.with_name('WaveUpdateInstaller.kt'))
+copyfile('android-support/WaveBluetooth.kt',activity.with_name('WaveBluetooth.kt'))
 g=Path('android/app/build.gradle.kts')
 gradle=g.read_text()
 debug='signingConfig = signingConfigs.getByName("debug")'

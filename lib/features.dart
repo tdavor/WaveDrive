@@ -10,12 +10,12 @@ extension WaveDriveFeatures on _RadioHomeState {
     await showDialog<void>(context:context,builder:(ctx)=>Theme(data:radioTheme,child:AlertDialog(
       title:Text(tr("What's new","Nyheter","Što je novo")+' • '+appVersion),
       content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(tr('Changes in the last three versions','Ändringar i de tre senaste versionerna','Promjene u posljednje tri verzije'),style:const TextStyle(color:Colors.white70)),
+        Text(tr('Changes in the last three versions','Ändringar i de tre senaste versionerna','Promjene u posljednje tri verzije'),style:TextStyle(color:mutedStrong)),
         for(final release in releases)...[
           const SizedBox(height:14),
-          Text('v'+release.version,style:const TextStyle(color:Color(0xff38bdf8),fontSize:17,fontWeight:FontWeight.bold)),
+          Text('v'+release.version,style:TextStyle(color:cyan,fontSize:17,fontWeight:FontWeight.bold)),
           const SizedBox(height:8),
-          for(final change in release.changes)Padding(padding:const EdgeInsets.only(bottom:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.check_circle_outline,color:Color(0xff38bdf8),size:18),const SizedBox(width:8),Expanded(child:Text(change.localized(lang)))])),
+          for(final change in release.changes)Padding(padding:const EdgeInsets.only(bottom:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.check_circle_outline,color:cyan,size:18),const SizedBox(width:8),Expanded(child:Text(change.localized(lang)))])),
           if(release!=releases.last)const Divider(),
         ],
         if(releaseHistory.length>releases.length)
@@ -23,7 +23,7 @@ extension WaveDriveFeatures on _RadioHomeState {
             tilePadding:EdgeInsets.zero,
             title:Text(tr('Earlier changes','Tidigare ändringar','Ranije promjene')),
             children:[for(final release in releaseHistory.skip(3))...[
-              Align(alignment:Alignment.centerLeft,child:Text('v'+release.version,style:const TextStyle(color:Color(0xff38bdf8),fontWeight:FontWeight.bold))),
+              Align(alignment:Alignment.centerLeft,child:Text('v'+release.version,style:TextStyle(color:cyan,fontWeight:FontWeight.bold))),
               for(final change in release.changes)ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(change.localized(lang))),
             ]],
           ),
@@ -187,7 +187,7 @@ extension WaveDriveFeatures on _RadioHomeState {
         }),
         StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,snapshot)=>Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
           IconButton(onPressed:radio.skipToPrevious,icon:const Icon(Icons.skip_previous,size:52)),
-          IconButton(onPressed:snapshot.data?.playing==true?radio.pause:radio.play,icon:Icon(snapshot.data?.playing==true?Icons.pause_circle_filled:Icons.play_circle_filled,size:78,color:const Color(0xff38bdf8))),
+          IconButton(onPressed:snapshot.data?.playing==true?radio.pause:radio.play,icon:Icon(snapshot.data?.playing==true?Icons.pause_circle_filled:Icons.play_circle_filled,size:78,color:cyan)),
           IconButton(onPressed:radio.skipToNext,icon:const Icon(Icons.skip_next,size:52)),
         ])),
         const Divider(),

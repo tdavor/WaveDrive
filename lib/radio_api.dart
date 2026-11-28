@@ -3,11 +3,13 @@ import 'package:http/http.dart' as http;
 
 class Station {
   final String id, name, url, country, logo;
-  const Station(this.id,this.name,this.url,this.country,this.logo);
+  final int bitrate;
+  final String codec;
+  const Station(this.id,this.name,this.url,this.country,this.logo,{this.bitrate=0,this.codec=''});
   factory Station.fromJson(Map<String,dynamic> j) => Station(
     j['stationuuid'] ?? '', j['name'] ?? '', j['url_resolved'] ?? '',
-    j['country'] ?? '', j['favicon'] ?? '');
-  Map<String,dynamic> toJson()=>{'stationuuid':id,'name':name,'url_resolved':url,'country':country,'favicon':logo};
+    j['country'] ?? '', j['favicon'] ?? '', bitrate: int.tryParse('${j['bitrate']??0}')??0, codec: '${j['codec']??''}');
+  Map<String,dynamic> toJson()=>{'stationuuid':id,'name':name,'url_resolved':url,'country':country,'favicon':logo,'bitrate':bitrate,'codec':codec};
 }
 class RadioApi {
   static Map<String,String> searchParameters(String name,String country){
