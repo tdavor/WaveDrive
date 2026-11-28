@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.app.ActivityManager
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,7 +17,49 @@ import javax.net.ssl.HttpsURLConnection
 class MainActivity : AudioServiceActivity() {
     private val channelName = "wavedrive/update"
     private var downloading = false
+    private val updatePermissionRequest = 9051
     private val apkFile get() = File(cacheDir, "updates/wavedrive.apk")
+
+    override fun onResume() {
+        super.onResume()
+        WaveUpdateInstaller.resume(this)
+    }
+
+    override fun onPause() {
+        WaveUpdateInstaller.pause(this)
+        super.onPause()
+    }
+
+    @Deprecated("Android permission settings return through the activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == updatePermissionRequest && Build.VERSION.SDK_INT >= 26 &&
+            packageManager.canRequestPackageInstalls()) {
+            try {
+                verify(apkFile)
+                WaveUpdateInstaller.begin(this, apkFile) { _, error ->
+                    if (error != null) {
+                        android.util.Log.e("WaveDriveUpdate", "Update failed", error)
+                        updateFailure()
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("WaveDriveUpdate", "Update failed", e)
+                updateFailure()
+            }
+        }
+    }
+
+    private fun updateFailure() {
+        val lang = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+            .getString("flutter.language", "en")
+        val message = when (lang) {
+            "sv" -> "Uppdateringen kunde inte installeras"
+            "hr" -> "Nadogradnja nije instalirana"
+            else -> "Update could not be installed"
+        }
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -64,14 +105,19 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "download" -> {
                         val address = call.argument<String>("url") ?: ""
-                        if (downloading) {
+                        val version = call.argument<String>("version")?.removePrefix("v") ?: ""
+                        if (downloading || WaveUpdateInstaller.busy) {
                             result.error("BUSY", "Download already running", null)
-                        } else if (!address.startsWith("https://github.com/tdavor/WaveDrive/releases/download/")) {
+                        } else if (!address.startsWith("https://github.com/tdavor/WaveDrive/releases/download/") || version.isEmpty()) {
                             result.error("URL", "Unexpected update source", null)
                         } else {
                             downloading = true
                             Thread {
                                 try {
+                                    if (runCatching { verify(apkFile, version) }.isSuccess) {
+                                        runOnUiThread { downloading = false; result.success(true) }
+                                        return@Thread
+                                    }
                                     apkFile.parentFile?.mkdirs()
                                     val temp = File(apkFile.parentFile, "download.apk")
                                     try {
@@ -108,7 +154,7 @@ class MainActivity : AudioServiceActivity() {
                                             } finally { connection.disconnect() }
                                         }
                                         check(done) { "Too many redirects" }
-                                        verify(temp)
+                                        verify(temp, version)
                                         apkFile.delete()
                                         check(temp.renameTo(apkFile)) { "Cannot store update" }
                                     } finally { temp.delete() }
@@ -123,13 +169,15 @@ class MainActivity : AudioServiceActivity() {
                         try {
                             verify(apkFile)
                             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-                                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                                // Android requires the initial source permission; resume automatically
+                                // after the user grants it, without a second WaveDrive button.
+                                startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), updatePermissionRequest)
                                 result.success("permission")
                             } else {
-                                val uri = FileProvider.getUriForFile(this, "$packageName.updates", apkFile)
-                                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                result.success("installer")
+                                WaveUpdateInstaller.begin(this, apkFile) { status, error ->
+                                    if (error == null) result.success(status)
+                                    else result.error("INSTALL", error.message, null)
+                                }
                             }
                         } catch (e: Exception) { result.error("INSTALL", e.message, null) }
                     }
@@ -139,12 +187,13 @@ class MainActivity : AudioServiceActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun verify(file: File) {
+    private fun verify(file: File, expectedVersion: String? = null) {
         require(file.isFile) { "Update file missing" }
         val installed = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
         val archive = packageManager.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
             ?: error("Invalid APK")
         check(archive.packageName == packageName) { "Wrong application package" }
+        check(expectedVersion == null || archive.versionName == expectedVersion) { "Wrong update version" }
         val oldCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
         val newCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
         check(newCode > oldCode) { "APK is not newer" }

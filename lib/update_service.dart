@@ -44,6 +44,6 @@ class UpdateService {
     }
     return best;
   }
-  Future<void> download(WaveUpdate update) async {await _native.invokeMethod<bool>('download',{'url':update.url});}
+  Future<void> download(WaveUpdate update) async {await _native.invokeMethod<bool>('download',{'url':update.url,'version':update.version});}
   Future<String?> install()=>_native.invokeMethod<String>('install');
 }

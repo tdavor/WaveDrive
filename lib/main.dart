@@ -15,7 +15,7 @@ import 'radio_api.dart';
 part 'features.dart';
 
 late RadioHandler radio;
-const appVersion='1.1.0';
+const appVersion='1.1.1';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -84,7 +84,10 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   bool _preferencesReady=false,_phoneStartupDone=false;
   bool autoResume=false;
   @override void didChangeAppLifecycleState(AppLifecycleState state){
-    if(state==AppLifecycleState.resumed)unawaited(_phoneStartup());
+    if(state==AppLifecycleState.resumed){
+      unawaited(_phoneStartup());
+      unawaited(_presentReadyUpdate());
+    }
   }
   Future<void> _phoneStartup() async {
     if(!mounted||!_preferencesReady||_phoneStartupDone||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
@@ -109,7 +112,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Future<void> startupChecks() async {
     await showWhatsNew();
     await checkUpdate();
-    if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+    if(!mounted||_updateAttempted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     await batterySetup();
   }
   Future<void> batterySetup({bool manual=false}) async {
@@ -181,55 +184,40 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   void chooseCountry(String c){setState(()=>country=c);search();}
   void skip(int delta){unawaited(delta<0?radio.skipToPrevious():radio.skipToNext());}
   ThemeData get radioTheme=>ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:const Color(0xff101520),colorScheme:ColorScheme.fromSeed(seedColor:cyan,brightness:Brightness.dark));
+  bool _updateReady=false,_updateAttempted=false,_presentingUpdate=false;
+  Future<void> _presentReadyUpdate() async {
+    if(playStoreBuild||!mounted||!_updateReady||_presentingUpdate||
+        WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+    _updateReady=false;
+    _presentingUpdate=true;
+    try{
+      await updater.install();
+    }catch(e){
+      debugPrint('WaveDrive install: $e');
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update could not be installed','Uppdateringen kunde inte installeras','Nadogradnja nije instalirana'))));
+    }finally{_presentingUpdate=false;}
+  }
   Future<void> checkUpdate({bool manual=false}) async {
-    if(playStoreBuild||checkingUpdate)return;
+    if(playStoreBuild||checkingUpdate||_presentingUpdate)return;
+    if(_updateReady){await _presentReadyUpdate();return;}
     checkingUpdate=true;
     try{
       final update=await updater.check(appVersion);
-      if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+      if(!mounted)return;
       if(update==null){
         if(manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('You have the latest version','Du har senaste versionen','Imate najnoviju verziju'))));
         return;
       }
-      final ready=ValueNotifier<bool>(false);
-      final message=ValueNotifier<String>(tr('Downloading update…','Hämtar uppdatering…','Preuzimanje nadogradnje…'));
-      var installing=false;
-      Future<void> install() async {
-        if(installing)return;
-        installing=true;
-        try{
-          final result=await updater.install();
-          if(result=='permission')message.value=tr('Allow installation from WaveDrive, then return and tap Install.','Tillåt installation från WaveDrive, gå tillbaka och tryck Installera.','Dopustite instaliranje iz WaveDrivea, vratite se i pritisnite Instaliraj.');
-        }catch(e){message.value=tr('Installation failed: ','Installation misslyckades: ','Instalacija nije uspjela: ')+e.toString();}
-        finally{installing=false;}
-      }
-      final completed=ValueNotifier<bool>(false);
-      final download=updater.download(update).then((_) async {
-        ready.value=true;
-        message.value=tr('Update downloaded. Android will ask for installation approval.','Uppdateringen är hämtad. Android ber om installationsgodkännande.','Nadogradnja je preuzeta. Android će zatražiti potvrdu instalacije.');
-        if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)await install();
-      }).catchError((Object e){
-        message.value=tr('Update download failed: ','Hämtning misslyckades: ','Preuzimanje nije uspjelo: ')+e.toString();
-      });
-      unawaited(download.whenComplete(()=>completed.value=true));
-      await showDialog<void>(context:context,barrierDismissible:false,builder:(dialogContext){
-        return Theme(data:radioTheme,child:ValueListenableBuilder<bool>(valueListenable:completed,builder:(_,done,__)=>PopScope(canPop:done,child:AlertDialog(
-          title:Text(tr('New version','Ny version','Nova verzija')+' '+update.version),
-          content:Column(mainAxisSize:MainAxisSize.min,children:[
-            if(!done)const LinearProgressIndicator(),
-            const SizedBox(height:12),
-            ValueListenableBuilder<String>(valueListenable:message,builder:(_,v,__)=>Text(v))
-          ]),
-          actions:[
-            if(done)TextButton(onPressed:()=>Navigator.of(dialogContext).pop(),child:Text(tr('Later','Senare','Kasnije'))),
-            if(done&&ready.value)TextButton(onPressed:install,child:Text(tr('Install','Installera','Instaliraj')))
-          ]
-        ))));
-      });
-      await download;
-      // Dialog values are collected after the route transition and installer callbacks.
+      // Download automatically without a separate modal or download button.
+      // The system installation prompt is the only confirmation.
+      _updateAttempted=true;
+      await updater.download(update);
+      if(!mounted)return;
+      _updateReady=true;
+      await _presentReadyUpdate();
     }catch(e){
-      if(mounted&&manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check failed','Uppdateringskontrollen misslyckades','Provjera nadogradnje nije uspjela'))));
+      debugPrint('WaveDrive update: $e');
+      if(mounted&&manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check or download failed','Uppdateringen kunde inte kontrolleras eller hämtas','Provjera ili preuzimanje nadogradnje nije uspjelo'))));
     }finally{checkingUpdate=false;}
   }
   Future<void> showSettings() async {

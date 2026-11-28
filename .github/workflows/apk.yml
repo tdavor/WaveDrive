@@ -64,24 +64,24 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: WaveDrive-v1.1.0-Play-Bundle
+          name: WaveDrive-v1.1.1-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - name: Publish v1.1.0
+      - name: Publish v1.1.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.1.0 >/dev/null 2>&1; then
+          if gh release view v1.1.1 >/dev/null 2>&1; then
             echo "Release already exists"
           else
-            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.1.0-arm64.apk
-            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.1.0-arm32.apk
-            cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.1.0-x86_64.apk
-            gh release create v1.1.0 WaveDrive-v1.1.0-*.apk --target "$GITHUB_SHA" --title "WaveDrive" --latest --notes "Radio alarm, favorite groups, equalizer, home screen widget, voice station search, driving mode, and localized What’s New notification."
+            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.1.1-arm64.apk
+            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.1.1-arm32.apk
+            cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.1.1-x86_64.apk
+            gh release create v1.1.1 WaveDrive-v1.1.1-*.apk --target "$GITHUB_SHA" --title "WaveDrive" --latest --notes "Simplified GitHub APK updates: automatic verified download and Android PackageInstaller approval. Google Play updates unchanged."
           fi
-          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.1.0.aab
-          if gh release view v1.1.0 --json assets --jq '.assets[].name' | grep -Fxq 'WaveDrive-v1.1.0.aab'; then
+          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.1.1.aab
+          if gh release view v1.1.1 --json assets --jq '.assets[].name' | grep -Fxq 'WaveDrive-v1.1.1.aab'; then
             echo "App Bundle already attached"
           else
-            gh release upload v1.1.0 WaveDrive-v1.1.0.aab
+            gh release upload v1.1.1 WaveDrive-v1.1.1.aab
           fi
