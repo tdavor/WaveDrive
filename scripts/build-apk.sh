@@ -4,7 +4,7 @@ flutter create --platforms=android --org com.wavedrive --project-name wavedrive 
 python3 - <<'PY'
 from pathlib import Path
 p=Path('android/app/src/main/AndroidManifest.xml')
-s=p.read_text().replace('<application','<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>\n    <application',1).replace('android:label="wavedrive"','android:label="WaveDrive" android:usesCleartextTraffic="true"')
+s=p.read_text().replace('<application','<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n    <uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>\n    <application',1).replace('android:label="wavedrive"','android:label="WaveDrive" android:usesCleartextTraffic="true"')
 s=s.replace('</application>','''<service android:name="com.ryanheise.audioservice.AudioService" android:label="WaveDrive" android:icon="@mipmap/ic_launcher" android:foregroundServiceType="mediaPlayback" android:exported="true">
 <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
 </service>
@@ -151,6 +151,7 @@ s=p.read_text()
 permission='<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>'
 assert permission in s, 'Expected sideload permission not found'
 s=s.replace(permission, '')
+s=s.replace('<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>','')
 s=s.replace('<receiver android:name=".WaveUpdateResultReceiver" android:exported="false"/>','')
 p.write_text(s)
 PYPLAY
