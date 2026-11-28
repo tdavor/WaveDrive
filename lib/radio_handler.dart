@@ -12,7 +12,8 @@ class RadioHandler extends BaseAudioHandler {
   BehaviorSubject<Map<String,dynamic>> _subject(String id)=>_children.putIfAbsent(id,()=>BehaviorSubject.seeded(<String,dynamic>{}));
   @override ValueStream<Map<String,dynamic>> subscribeToChildren(String parentMediaId)=>_subject(parentMediaId);
   void refreshChildren(String id)=>_subject(id).add(<String,dynamic>{});
-  final player=AudioPlayer(audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
+  final equalizer=AndroidEqualizer();
+  late final player=AudioPlayer(audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
   final api=RadioApi();
   List<Station> _active=[];
   final Map<String,Station> _browseStations={};
@@ -147,7 +148,15 @@ class RadioHandler extends BaseAudioHandler {
     }
     try{
       if(parentMediaId==AudioService.recentRootId)return _remember('recent',await stored('recent'));
-      if(parentMediaId=='favorites'||parentMediaId=='recent')return _remember(parentMediaId,await stored(parentMediaId));
+      if(parentMediaId=='favorites'||parentMediaId.startsWith('favgroup:')){
+        final favorites=await stored('favorites');
+        final p=await SharedPreferences.getInstance();await p.reload();
+        final groups=Map<String,dynamic>.from(jsonDecode(p.getString('favorite_groups')??'{}'));
+        if(parentMediaId=='favorites')return [...groups.keys.map((name)=>_folder('favgroup:'+name,name)),..._remember('favorites',favorites)];
+        final ids=(groups[parentMediaId.substring(9)] as List?)??[];
+        return _remember(parentMediaId,favorites.where((s)=>ids.contains(s.id)).toList());
+      }
+      if(parentMediaId=='recent')return _remember(parentMediaId,await stored(parentMediaId));
       if(parentMediaId=='popular'){
         if(_popularFetched!=null&&DateTime.now().difference(_popularFetched!)<const Duration(minutes:5))return _remember('popular',_browseLists['popular']??[]);
         final list=await api.search('','');_popularFetched=DateTime.now();return _remember('popular',list);
@@ -172,6 +181,14 @@ class RadioHandler extends BaseAudioHandler {
     return null;
   }
   @override Future<void> playFromMediaId(String mediaId,[Map<String,dynamic>? extras]) async {
+    if(extras?['alarmStation']!=null){
+      final p=await SharedPreferences.getInstance();await p.reload();
+      final raw=p.getString('radio_alarm_station');
+      if(raw!=null){
+        final s=Station.fromJson(Map<String,dynamic>.from(jsonDecode(raw)));
+        if(s.id==mediaId&&(s.url.startsWith('http://')||s.url.startsWith('https://'))){await select(s,[s]);return;}
+      }
+    }
     final cached=_browseStations[mediaId];
     if(cached!=null){
       final list=_browseLists.values.firstWhere((list)=>list.any((s)=>s.id==mediaId),orElse:()=>[cached]);
@@ -179,7 +196,7 @@ class RadioHandler extends BaseAudioHandler {
     }
     for(final key in ['favorites','recent','popular']){
       final list=await getChildren(key);
-      for(final m in list){if(m.id==mediaId){await select(station(m),list.map(station).toList());return;}}
+      for(final m in list){if(m.id==mediaId&&m.playable==true){await select(station(m),list.where((m)=>m.playable==true).map(station).toList());return;}}
     }
   }
   @override Future<void> playMediaItem(MediaItem mediaItem) async => select(station(mediaItem),[station(mediaItem)]);
@@ -209,6 +226,7 @@ class RadioHandler extends BaseAudioHandler {
       await player.stop();
       if(!_valid(generation))return;
       await player.setUrl(s.url).timeout(const Duration(seconds:20));
+      unawaited(restoreEqualizer());
       if(!_valid(generation))return;
       _icySub=player.icyMetadataStream.listen((metadata){
         if(!_valid(generation))return;
@@ -259,6 +277,32 @@ class RadioHandler extends BaseAudioHandler {
   Future<void> _skip(int delta) async {if(_active.isEmpty)return;final i=_active.indexWhere((s)=>s.id==current?.id);await select(_active[(i+delta+_active.length)%_active.length],_active);}
   @override Future<void> skipToNext()=>_skip(1);
   @override Future<void> skipToPrevious()=>_skip(-1);
-  @override Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {final list=await api.search(query,'');if(list.isNotEmpty)await select(list.first,list);}
+  Future<void> restoreEqualizer() async {
+    try{
+      final p=await SharedPreferences.getInstance();
+      final enabled=p.getBool('eq_enabled')??false;
+      if(!enabled)return;
+      final parameters=await equalizer.parameters.timeout(const Duration(seconds:3));
+      final gains=p.getStringList('eq_gains')??[];
+      for(final band in parameters.bands){
+        if(band.index<gains.length)await band.setGain((double.tryParse(gains[band.index])??0).clamp(parameters.minDecibels,parameters.maxDecibels).toDouble());
+      }
+      await equalizer.setEnabled(true);
+    }catch(e){print('WaveDrive equalizer unavailable: $e');}
+  }
+  @override Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {
+    final q=query.trim().replaceAll(RegExp(r'\\s+'),' ');
+    if(q.isEmpty){await play();return;}
+    final saved=[...await stored('favorites'),...await stored('recent')];
+    final exact=saved.where((s)=>s.name.toLowerCase()==q.toLowerCase()).toList();
+    if(exact.isNotEmpty){await select(exact.first,saved);return;}
+    try{
+      final list=await api.search(q,'');
+      if(list.isNotEmpty){
+        final best=list.firstWhere((s)=>s.name.toLowerCase()==q.toLowerCase(),orElse:()=>list.first);
+        await select(best,list);
+      }
+    }catch(e){print('WaveDrive voice search: $e');}
+  }
   @override Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) async => _remember('search',await api.search(query,''));
 }
