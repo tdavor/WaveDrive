@@ -14,6 +14,16 @@ class RadioHandler extends BaseAudioHandler {
   BehaviorSubject<Map<String,dynamic>> _subject(String id)=>_children.putIfAbsent(id,()=>BehaviorSubject.seeded(<String,dynamic>{}));
   @override ValueStream<Map<String,dynamic>> subscribeToChildren(String parentMediaId)=>_subject(parentMediaId);
   void refreshChildren(String id)=>_children[id]?.add(<String,dynamic>{});
+  Future<void> updateStoredCustomStation(Station station,{bool removed=false})async{
+    invalidateStation(station,removed:removed);
+    await _recentWrites.run(()async{
+      final p=await SharedPreferences.getInstance();
+      final list=await stored('recent');
+      final next=removed?list.where((s)=>s.id!=station.id):list.map((s)=>s.id==station.id?station:s);
+      await p.setString('recent',jsonEncode(next.map((s)=>s.toJson()).toList()));
+      refreshChildren('recent');historyChanged.add(historyChanged.value+1);
+    });
+  }
   void invalidateStation(Station station,{bool removed=false}){
     _browseStations.remove(station.id);
     for(final key in _browseLists.keys.toList()){
