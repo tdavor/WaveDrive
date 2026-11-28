@@ -52,6 +52,7 @@ class UpdateService {
   }
   Future<WaveUpdate?> check(String installed) async {
     final device=await _native.invokeMapMethod<String,dynamic>('device');
+    if(device?['fromPlay']==true)return null;
     final arch=const {'arm64-v8a':'arm64','armeabi-v7a':'arm32','x86_64':'x86_64'}[device?['abi']];
     if(arch==null)return null;
     final client=http.Client();
