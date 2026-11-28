@@ -69,6 +69,7 @@ if 'setWakeMode(C.WAKE_MODE_NETWORK)' not in code:
     source.write_text(code)
 print('Enabled ExoPlayer network wake mode')
 PY
+python3 scripts/patch-car-startup.py
 flutter analyze --no-fatal-infos --no-fatal-warnings lib
 flutter build apk --release --split-per-abi
 
