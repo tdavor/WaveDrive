@@ -63,7 +63,8 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
       final now=DateTime.now(),today=ListeningStore.dayKey(DateTime.now());
       final firstDay=ListeningStore.dayKey(DateTime(now.year,now.month,1));
-      final filtered=rows.where((r)=>period=='today'?r['day']==today:period=='month'?'${r['day']}'.compareTo(firstDay)>=0:true).toList();
+      final oldest=ListeningStore.dayKey(DateTime(now.year,now.month,now.day-364));
+      final filtered=rows.where((r)=>period=='today'?r['day']==today:period=='month'?'${r['day']}'.compareTo(firstDay)>=0:'${r['day']}'.compareTo(oldest)>=0).toList();
       final byStation=<String,int>{},byDay=<String,int>{};
       var total=0;
       for(final r in filtered){
