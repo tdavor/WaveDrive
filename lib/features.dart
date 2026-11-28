@@ -5,6 +5,7 @@ extension WaveDriveFeatures on _RadioHomeState {
     final prefs=await SharedPreferences.getInstance();
     if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     if(!manual&&prefs.getString('whats_new_seen')==appVersion)return;
+    if(appVersion!='1.1.0')return;
     final changes=[
       tr('Radio alarm with repeat days','Radioalarm med veckodagar','Radio alarm s danima ponavljanja'),
       tr('Custom favorite groups','Egna favoritgrupper','Vlastite grupe favorita'),
@@ -124,6 +125,7 @@ extension WaveDriveFeatures on _RadioHomeState {
     }
     try{
       final parameters=await radio.equalizer.parameters.timeout(const Duration(seconds:3));
+      if(parameters.bands.isEmpty)throw StateError('Equalizer unavailable');
       final prefs=await SharedPreferences.getInstance();
       if(!mounted)return;
       var enabled=radio.equalizer.enabled;
