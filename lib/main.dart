@@ -113,7 +113,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     await batterySetup();
   }
   Future<void> batterySetup({bool manual=false}) async {
-    if(_batteryDialogOpen||!mounted)return;
+    if(!Platform.isAndroid||_batteryDialogOpen||!mounted)return;
     _batteryDialogOpen=true;
     try{
       final prefs=await SharedPreferences.getInstance();
@@ -182,7 +182,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   void skip(int delta){unawaited(delta<0?radio.skipToPrevious():radio.skipToNext());}
   ThemeData get radioTheme=>ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:const Color(0xff101520),colorScheme:ColorScheme.fromSeed(seedColor:cyan,brightness:Brightness.dark));
   Future<void> checkUpdate({bool manual=false}) async {
-    if(playStoreBuild||checkingUpdate)return;
+    if(!Platform.isAndroid||playStoreBuild||checkingUpdate)return;
     checkingUpdate=true;
     try{
       final update=await updater.check(appVersion);
@@ -272,12 +272,12 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
               final prefs=await SharedPreferences.getInstance();await prefs.setBool('auto_resume',value);
             },
           ),
-          ListTile(leading:const Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
-          ListTile(leading:const Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
+          if(Platform.isAndroid)ListTile(leading:const Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
+          if(Platform.isAndroid)ListTile(leading:const Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
           ListTile(leading:const Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
           ListTile(leading:const Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
-          ListTile(leading:const Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
-          ListTile(leading:const Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
+          if(Platform.isAndroid)ListTile(leading:const Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
+          if(Platform.isAndroid)ListTile(leading:const Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
           ListTile(leading:const Icon(Icons.new_releases_outlined,color:cyan),title:Text(tr("What's new","Nyheter","Što je novo")),onTap:()=>showWhatsNew(manual:true)),
           const Divider(),
           Text(tr('General','Allmänt','Općenito'),style:const TextStyle(color:cyan,fontWeight:FontWeight.bold)),
@@ -285,8 +285,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
             value:lang,items:const [DropdownMenuItem(value:'en',child:Text('English')),DropdownMenuItem(value:'sv',child:Text('Svenska')),DropdownMenuItem(value:'hr',child:Text('Hrvatski'))],
             onChanged:(value){if(value==null||!mounted)return;setState(()=>lang=value);refresh((){});unawaited(save());},
           )),
-          ListTile(leading:const Icon(Icons.battery_charging_full,color:cyan),title:Text(tr('Battery settings','Batteriinställningar','Postavke baterije')),onTap:(){Navigator.pop(routeContext);unawaited(batterySetup(manual:true));}),
-          if(!playStoreBuild)ListTile(leading:const Icon(Icons.system_update,color:cyan),title:Text(tr('Check for updates','Sök uppdateringar','Provjeri nadogradnje')),onTap:(){Navigator.pop(routeContext);unawaited(checkUpdate(manual:true));}),
+          if(Platform.isAndroid)ListTile(leading:const Icon(Icons.battery_charging_full,color:cyan),title:Text(tr('Battery settings','Batteriinställningar','Postavke baterije')),onTap:(){Navigator.pop(routeContext);unawaited(batterySetup(manual:true));}),
+          if(Platform.isAndroid&&!playStoreBuild)ListTile(leading:const Icon(Icons.system_update,color:cyan),title:Text(tr('Check for updates','Sök uppdateringar','Provjeri nadogradnje')),onTap:(){Navigator.pop(routeContext);unawaited(checkUpdate(manual:true));}),
           const Divider(),
           Text(tr('Support','Stöd','Podrška'),style:const TextStyle(color:cyan,fontWeight:FontWeight.bold)),
           ListTile(
