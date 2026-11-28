@@ -1,5 +1,7 @@
 name: Validate Android pull request
 on:
+  push:
+    branches: [features-120]
   pull_request:
     branches: [main]
     paths-ignore:
