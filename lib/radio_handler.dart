@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'package:rxdart/rxdart.dart';
@@ -13,7 +14,7 @@ class RadioHandler extends BaseAudioHandler {
   @override ValueStream<Map<String,dynamic>> subscribeToChildren(String parentMediaId)=>_subject(parentMediaId);
   void refreshChildren(String id)=>_subject(id).add(<String,dynamic>{});
   final equalizer=AndroidEqualizer();
-  late final player=AudioPlayer(audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
+  late final player=AudioPlayer(audioPipeline:AudioPipeline(androidAudioEffects:Platform.isAndroid?[equalizer]:[]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
   final api=RadioApi();
   List<Station> _active=[];
   final Map<String,Station> _browseStations={};
@@ -278,6 +279,7 @@ class RadioHandler extends BaseAudioHandler {
   @override Future<void> skipToNext()=>_skip(1);
   @override Future<void> skipToPrevious()=>_skip(-1);
   Future<void> restoreEqualizer() async {
+    if(!Platform.isAndroid)return;
     try{
       final p=await SharedPreferences.getInstance();
       final enabled=p.getBool('eq_enabled')??false;
