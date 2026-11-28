@@ -1,4 +1,4 @@
-# WaveDrive – Internet Radio
+# WaveDrive – Internet Radio with Android auto support
 
 **Your road. Your radio.**
 
