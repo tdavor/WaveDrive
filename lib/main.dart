@@ -19,7 +19,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.1';
+const appVersion='1.2.2';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -85,6 +85,15 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Station? current;
   String country='',lang='en',error='';
   int tab=0, request=0;
+  final _songHistoryQuery=TextEditingController();
+  String _songHistoryFilter='';
+  List<Map<String,dynamic>> _songHistoryRows=[];
+  bool _songHistoryLoading=false;
+  int _songHistoryRequest=0;
+  void selectTab(int index){
+    setState(()=>tab=index);
+    if(index==3)unawaited(loadSongHistory());
+  }
   SearchCancellation? _searchCancellation;
   final _prefsWrites=SerialCommands();
   void refreshHome(VoidCallback action){if(mounted)setState(action);}
@@ -215,7 +224,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();query.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();query.dispose();_songHistoryQuery.dispose();super.dispose();}
   Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,cacheWidth:(size*3).round(),cacheHeight:(size*3).round(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
   String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
   final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
@@ -330,7 +339,6 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
           ListTile(leading:Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
           ListTile(leading:Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
-          ListTile(leading:Icon(Icons.history,color:cyan),title:Text(tr('Song history','Låthistorik','Povijest pjesama')),onTap:songHistoryPage),
           ListTile(leading:Icon(Icons.bar_chart,color:cyan),title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),onTap:listeningStatisticsPage),
           ListTile(leading:Icon(Icons.add_circle_outline,color:cyan),title:Text(tr('Custom stations','Egna stationer','Vlastite stanice')),onTap:customStationsPage),
           ListTile(leading:Icon(Icons.bluetooth_audio,color:cyan),title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),onTap:bluetoothPage),
@@ -423,7 +431,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     return Theme(data:theme,child:Scaffold(
       appBar:AppBar(backgroundColor:background,title:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.asset(brandLogo,width:38,height:38,fit:BoxFit.contain)),const SizedBox(width:8),const Text('Wave',style:TextStyle(fontWeight:FontWeight.w800)),Text('Drive',style:TextStyle(color:cyan,fontWeight:FontWeight.w800))]),actions:[IconButton(icon:const Icon(Icons.settings_outlined),tooltip:tr('Settings','Inställningar','Postavke'),onPressed:showSettings)]),
       body:SafeArea(child:Column(children:[
-        Expanded(child:CustomScrollView(slivers:[
+        Expanded(child:tab==3?songHistoryBody():CustomScrollView(slivers:[
           if(tab==0) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('Your road. Your radio.',style:TextStyle(color:mutedStrong)),
             const SizedBox(height:18),
@@ -452,7 +460,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           Row(children:[InkWell(onTap:()=>openPlayer(),child:artwork(current!,size:48)),const SizedBox(width:10),Expanded(child:InkWell(onTap:()=>openPlayer(),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(current!.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),StreamBuilder<String?>(stream:radio.nowPlaying,initialData:radio.nowPlaying.value,builder:(context,snapshot)=>Text(snapshot.data??current!.country,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)))]))),IconButton(onPressed:()=>skip(-1),icon:const Icon(Icons.skip_previous)),StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,snapshot)=>IconButton(icon:Icon(snapshot.data?.playing==true?Icons.pause_circle_filled:Icons.play_circle_filled,color:cyan,size:36),onPressed:(){if(radio.playbackState.value.playing){radio.pause();}else{radio.play();}})),IconButton(onPressed:()=>skip(1),icon:const Icon(Icons.skip_next))])
         ]))
       ])),
-      bottomNavigationBar:NavigationBar(backgroundColor:panel,indicatorColor:appearanceMode=='dark'&&accentIndex==0?const Color(0xff29475a):cyan.withValues(alpha:.22),selectedIndex:tab,onDestinationSelected:(i)=>setState(()=>tab=i),destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr('Home','Hem','Početna')),NavigationDestination(icon:const Icon(Icons.favorite_border),label:tr('Favorites','Favoriter','Omiljene')),NavigationDestination(icon:const Icon(Icons.history),label:tr('Recent','Senaste','Nedavno'))])
+      bottomNavigationBar:NavigationBar(backgroundColor:panel,indicatorColor:appearanceMode=='dark'&&accentIndex==0?const Color(0xff29475a):cyan.withValues(alpha:.22),selectedIndex:tab,onDestinationSelected:selectTab,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr('Home','Hem','Početna')),NavigationDestination(icon:const Icon(Icons.favorite_border),label:tr('Favorites','Favoriter','Omiljene')),NavigationDestination(icon:const Icon(Icons.history),label:tr('Recent','Senaste','Nedavno')),NavigationDestination(icon:const Icon(Icons.queue_music),label:tr('Song history','Låthistorik','Povijest pjesama'))])
     ));
   }
 }

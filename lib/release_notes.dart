@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.2',[
+    ReleaseChange('Song history moved from Settings to the bottom navigation, alongside Home, Favorites and Recent.','Låthistoriken har flyttats från Inställningar till den nedre navigeringen, bredvid Hem, Favoriter och Senaste.','Povijest pjesama premještena je iz Postavki u donji izbornik, uz Početnu, Omiljene i Nedavno.'),
+  ]),
   ReleaseNotes('1.2.1',[
     ReleaseChange('Stabilized player commands, station changes and reconnection; obsolete stream loads are cancelled.','Stabilare uppspelning, stationsbyten och återanslutning; inaktuella strömladdningar avbryts.','Stabilizirane naredbe playera, promjena stanica i ponovno povezivanje; zastarjela učitavanja se prekidaju.'),
     ReleaseChange('Limited artwork cache and image sizes, with retry of unavailable artwork.','Begränsad bildcache och bildstorlek, med nya försök för otillgängliga bilder.','Ograničena predmemorija i veličina slika, uz ponovne pokušaje nedostupnih slika.'),

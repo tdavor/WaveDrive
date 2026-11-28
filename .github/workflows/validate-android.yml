@@ -1,7 +1,7 @@
 name: Validate Android pull request
 on:
   push:
-    branches: [stability-121]
+    branches: [song-history-footer-122]
   pull_request:
     branches: [main]
     paths-ignore:
