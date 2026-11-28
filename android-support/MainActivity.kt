@@ -25,6 +25,21 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "alarmRead" -> result.success(RadioAlarm.read(this))
+                    "alarmPermission" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 31 && !RadioAlarm.allowed(this))
+                                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                            result.success(true)
+                        } catch (e: Exception) { result.error("ALARM", e.message, null) }
+                    }
+                    "alarmSave" -> {
+                        try {
+                            result.success(RadioAlarm.save(this, call.argument<Boolean>("enabled") ?: false,
+                                call.argument<Int>("hour") ?: 7, call.argument<Int>("minute") ?: 0,
+                                call.argument<Int>("days") ?: 127, call.argument<String>("station")))
+                        } catch (e: Exception) { result.error("ALARM", e.message, null) }
+                    }
                     "batteryStatus" -> {
                         val power = getSystemService(POWER_SERVICE) as PowerManager
                         val activity = getSystemService(ACTIVITY_SERVICE) as ActivityManager
