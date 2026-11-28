@@ -1,0 +1,44 @@
+# WaveDrive Stability Update 1.2.1 – QA plan
+
+Baseline: WaveDrive 1.2.0, commit 32a1ae7bdec4367273405bdde96527867f32795c.
+
+## Automated regression coverage
+
+- Global and country search query construction.
+- Release notes ordering and translations.
+- Track history deduplication and clear, listening time accounting, codec/bitrate and MB/h estimate.
+- Recover valid station and song records from mixed invalid records.
+- Serialize player mutations and continue after failed operations.
+- Reject draft/prerelease/wrong-ABI/wrong-source/unuploaded update assets.
+- Verify artwork cache identity changes with the URL and enforce disk quota without touching unrelated data.
+- Compile the Android application with a pinned Flutter SDK; fail on analyzer warnings/errors.
+- Release build uses the persistent signing key and publishes only after all assets are uploaded.
+
+## Device acceptance checklist (not yet verified by automated tests)
+
+Use the signed APK upgrade from 1.2.0 to 1.2.1. Do not clear storage before the upgrade.
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| A01 | Select several stations rapidly, then Pause during buffering | Last command wins; no stale stream begins after Pause |
+| A02 | Play, Pause, Resume, Next/Previous repeatedly | Playback and current station match controls |
+| A03 | Wi-Fi to mobile data and back; disconnect network for 15–60 seconds | Controlled reconnect while playback remains requested; Pause cancels retry |
+| A04 | Disconnect for longer than retry window | Unavailable state, manual Play can retry; no endless battery drain |
+| A05 | Lock screen, leave app, answer a call, unplug headset | Android audio-focus/noisy-route behavior is appropriate; no unintended playback |
+| A06 | Sleep timer expires while reconnecting | Stops and cancels outstanding loads and retries |
+| A07 | Upgrade with favorites, groups, custom stations, history, alarm, theme, EQ | User records remain intact |
+| A08 | Save/edit/delete custom station; open Android Auto favorites/recent | Updated URL/artwork appears; deleted station is not returned from stale cache |
+| A09 | Alarm with permission granted; deny/revoke permission; edit repeat days | Successful schedule reported accurately; invalid or denied schedule not reported saved |
+| A10 | Alarm after reboot/unlock, with screen locked | Plays configured station if network, media volume and Android allow it |
+| A11 | Bluetooth selected device connects while app active, backgrounded and cold | Resume last station when Android permits; ignore unselected device and duplicate broadcasts |
+| A12 | Android Auto cold start, connect/disconnect and station browse | WaveDrive shown; controls operate in car, not by opening phone UI |
+| A13 | GitHub APK update with permission already granted; then denied/cancelled | Single normal Android approval; cancellation and errors recover; no unexpected reinstall |
+| A14 | Google Play build | No sideload update permission or GitHub update prompt |
+| A15 | 30 min / 1 h / 4 h / 8 h listening | Record interruptions, reconnects, memory and battery; no sustained unexpected growth |
+| A16 | Swedish, Croatian and English; light and dark themes | Controls readable and correct, no missing localized stability messages |
+
+Android Auto, alarms, Bluetooth cold-start and battery measurements require physical device verification. Android background-launch restrictions may prevent a Bluetooth-triggered cold start. A passing build is not proof of those behaviors.
+
+## Measurement protocol
+
+Start with the same station, device, signal strength, network type, volume and screen state for both versions. Use Android Studio Profiler or adb dumpsys meminfo for memory, Android battery usage and dumpsys batterystats for power, and logcat for service crashes/reconnects. Do not include private stream URLs, device addresses or personal data in public issue reports. Do not infer battery improvements from the 75% reduction in periodic statistics writes alone.
