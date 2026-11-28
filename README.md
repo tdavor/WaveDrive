@@ -94,6 +94,26 @@ Radio alarm configuration · What's New – recent release history
 
 Example: *"Hey Google, play BBC Radio 1 on WaveDrive."*
 
+### Song History & Listening Statistics
+- Local song history with broadcaster-provided track metadata, station name and timestamp.
+- Search recorded songs and open YouTube or Spotify searches.
+- Listening time by day, month and most listened stations.
+- Clear song history and statistics separately.
+
+### Custom Stations & Stream Information
+- Add, edit and delete custom HTTP/HTTPS stream URLs with optional artwork and country.
+- View the directory-reported codec and bitrate, with estimated MB/hour when available.
+- Actual data usage may differ from the estimate.
+
+### Bluetooth Auto Play
+- Optionally resume playback on connection to a selected paired audio device.
+- Requires nearby devices permission on recent Android versions; background launch depends on Android and device restrictions.
+
+### Personalization
+- Microphone button for voice search using the device's speech recognizer.
+- Choose the accent color, original dark, AMOLED black, light or system theme.
+- Original appearance remains the default.
+
 ### User Interface
 - Modern dark interface with cyan accents.
 - Custom WaveDrive branding and splash screen.
