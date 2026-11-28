@@ -32,7 +32,7 @@ Use the signed APK upgrade from 1.2.0 to 1.2.1. Do not clear storage before the 
 | A10 | Alarm after reboot/unlock, with screen locked | Plays configured station if network, media volume and Android allow it |
 | A11 | Bluetooth selected device connects while app active, backgrounded and cold | Resume last station when Android permits; ignore unselected device and duplicate broadcasts |
 | A12 | Android Auto cold start, connect/disconnect and station browse | WaveDrive shown; controls operate in car, not by opening phone UI |
-| A13 | GitHub APK update with permission already granted; then denied/cancelled | Single normal Android approval; cancellation and errors recover; no unexpected reinstall |
+| A13 | GitHub APK update with permission already granted; then denied/cancelled | One explicit WaveDrive approval; Android may additionally require source permission or a system confirmation; cancellation and errors recover; no unexpected reinstall |
 | A14 | Google Play build | No sideload update permission or GitHub update prompt |
 | A15 | 30 min / 1 h / 4 h / 8 h listening | Record interruptions, reconnects, memory and battery; no sustained unexpected growth |
 | A16 | Swedish, Croatian and English; light and dark themes | Controls readable and correct, no missing localized stability messages |
@@ -42,3 +42,15 @@ Android Auto, alarms, Bluetooth cold-start and battery measurements require phys
 ## Measurement protocol
 
 Start with the same station, device, signal strength, network type, volume and screen state for both versions. Use Android Studio Profiler or adb dumpsys meminfo for memory, Android battery usage and dumpsys batterystats for power, and logcat for service crashes/reconnects. Do not include private stream URLs, device addresses or personal data in public issue reports. Do not infer battery improvements from the 75% reduction in periodic statistics writes alone.
+
+### Pixel / adb baseline snapshots
+
+Measure each version on the same physical phone, station, signal and screen state. For a useful RAM comparison record PSS (not just virtual memory), at startup, after 30 minutes and after 60 minutes. Android's RAM cache management and battery estimates are device-dependent.
+
+```bash
+adb shell dumpsys package com.wavedrive.wavedrive | grep -E 'versionName=|versionCode='
+adb shell dumpsys meminfo com.wavedrive.wavedrive
+adb shell dumpsys battery | grep -E 'level:|temperature:|charge counter:'
+```
+
+Record snapshots locally and repeat for 1.2.1. Battery level and charge counter describe the whole device, not WaveDrive alone; keep other activity and charging conditions matched. Android Settings > Battery > Battery usage can supplement this with app-attributed estimates. These commands do not reset battery stats or alter preferences. Do not publish complete dumpsys output containing unrelated device information.
