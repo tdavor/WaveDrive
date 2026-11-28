@@ -11,10 +11,9 @@ class ListeningStore {
   Station? _station;
   String? _lastTitle;
   String? _lastId;
-  DateTime? _lastSeen;
   int _accountedSeconds=0;
   static const checkpointInterval=Duration(seconds:60);
-  void newStation(String id){if(_lastId!=id){_lastTitle=null;_lastId=null;_lastSeen=null;}}
+  void newStation(String id){_lastTitle=null;_lastId=null;}
   Stopwatch? _clock;
   Timer? _timer;
   void _enqueue(Future<void> Function(SharedPreferences) task){
@@ -25,7 +24,7 @@ class ListeningStore {
   }
   static String dayKey(DateTime t)=>'${t.year}-${t.month.toString().padLeft(2,'0')}-${t.day.toString().padLeft(2,'0')}';
   static List<Map<String,dynamic>> read(SharedPreferences p,String key){
-    try{return (jsonDecode(p.getString(key)??'[]') as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();}
+    try{return (jsonDecode(p.getString(key)??'[]') as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((r)=>key==songsKey?r['title'] is String&&r['station'] is String&&r['at'] is String:r['day'] is String&&r['station'] is String&&r['id'] is String&&r['seconds'] is num).toList();}
     catch(_){return [];}
   }
   void observe(Station? station,String? title,bool audible){
@@ -42,10 +41,9 @@ class ListeningStore {
     final now=DateTime.now();
     final raw=title.trim();
     final track=raw.length>1024?raw.substring(0,1024):raw;
-    final previous=_lastSeen;_lastSeen=now;
-    if(_lastId==next.id&&_lastTitle==track&&previous!=null&&now.difference(previous)<const Duration(minutes:10))return;
+    if(_lastId==next.id&&_lastTitle==track)return;
     _lastId=next.id;_lastTitle=track;
-    final record=<String,dynamic>{'station':next.name,'id':next.id,'title':track,'at':now.toIso8601String()};
+    final record=<String,dynamic>{'station':next.name,'id':next.id,'title':track,'at':now.toUtc().toIso8601String()};
     _enqueue((p) async {
       final rows=read(p,songsKey);
       if(rows.isNotEmpty&&rows.first['id']==record['id']&&rows.first['title']==track){
