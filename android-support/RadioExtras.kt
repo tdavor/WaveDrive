@@ -45,6 +45,8 @@ object RadioCommands {
                                 val extras = Bundle().apply { putString("alarmStation", station) }
                                 controls.playFromMediaId(json.getString("stationuuid"), extras)
                             }
+                            "resume" -> if (controller.playbackState?.state != PlaybackStateCompat.STATE_PLAYING &&
+                                controller.playbackState?.state != PlaybackStateCompat.STATE_BUFFERING) controls.play()
                             "next" -> controls.skipToNext()
                             "previous" -> controls.skipToPrevious()
                             "toggle" -> if (controller.playbackState?.state == PlaybackStateCompat.STATE_PLAYING ||
