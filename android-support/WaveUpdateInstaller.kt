@@ -22,6 +22,7 @@ object WaveUpdateInstaller {
         private set
 
     fun resume(activity: Activity) {
+        clearFinishedSession(activity)
         foreground = WeakReference(activity)
         presentConfirmation()
     }
@@ -42,9 +43,17 @@ object WaveUpdateInstaller {
         }
     }
 
+    fun clearFinishedSession(context: Context) {
+        val id = sessionId ?: return
+        if (runCatching { context.packageManager.packageInstaller.getSessionInfo(id) == null }.getOrDefault(false)) {
+            busy = false; sessionId = null; confirmation = null
+        }
+    }
+
     fun begin(activity: Activity, apk: File, complete: (String?, Exception?) -> Unit) {
+        clearFinishedSession(activity)
         if (busy) {
-            complete("installer", null)
+            complete(null, IllegalStateException("Installation already in progress"))
             return
         }
         busy = true
