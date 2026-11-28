@@ -5,7 +5,7 @@ extension WaveDriveFeatures on _RadioHomeState {
     final prefs=await SharedPreferences.getInstance();
     if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     if(!manual&&prefs.getString('whats_new_seen')==appVersion)return;
-    if(appVersion!='1.1.0')return;
+    // Update this versioned list together with each release.
     final changes=[
       tr('Radio alarm with repeat days','Radioalarm med veckodagar','Radio alarm s danima ponavljanja'),
       tr('Custom favorite groups','Egna favoritgrupper','Vlastite grupe favorita'),
@@ -104,7 +104,7 @@ extension WaveDriveFeatures on _RadioHomeState {
         if(name.isEmpty||(name!=old&&favoriteGroups.containsKey(name))){
           ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Choose a unique group name','Välj ett unikt gruppnamn','Odaberi jedinstveni naziv grupe'))));return;
         }
-        if(old!=null)favoriteGroups.remove(old);
+        if(old!=null){favoriteGroups.remove(old);radio.refreshChildren('favgroup:'+old);}
         favoriteGroups[name]=ids.toList();
         if(selectedGroup==old)selectedGroup=name;
         await persist();
@@ -112,7 +112,7 @@ extension WaveDriveFeatures on _RadioHomeState {
       return Scaffold(appBar:AppBar(title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita'))),body:ListView(children:[
         for(final name in favoriteGroups.keys.toList())ListTile(leading:const Icon(Icons.folder),title:Text(name),subtitle:Text('${favoriteGroups[name]!.where((id)=>favorites.any((s)=>s.id==id)).length}'),onTap:()=>edit(name),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{
           final ok=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:Text(tr('Delete group?','Ta bort grupp?','Obrisati grupu?')),content:Text(tr('Stations remain in favorites','Stationerna finns kvar bland favoriter','Stanice ostaju u favoritima')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Cancel','Avbryt','Odustani'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Delete','Ta bort','Obriši')))]));
-          if(ok==true){favoriteGroups.remove(name);if(selectedGroup==name)selectedGroup=null;await persist();}
+          if(ok==true){favoriteGroups.remove(name);radio.refreshChildren('favgroup:'+name);if(selectedGroup==name)selectedGroup=null;await persist();}
         })),
         ListTile(leading:const Icon(Icons.add),title:Text(tr('Create group','Skapa grupp','Kreiraj grupu')),onTap:()=>edit()),
       ]));
