@@ -1,2 +1,137 @@
-# WaveDrive
-Your road. Your radio.
+# WaveDrive – Internet Radio
+
+**Your road. Your radio.**
+
+WaveDrive is a free, modern internet radio application for Android, designed for both everyday listening and an enhanced in-car entertainment experience with Android Auto.
+
+Discover thousands of radio stations from around the world, organize your favorites, personalize your audio experience, and enjoy your favorite music wherever the road takes you.
+
+## Features
+
+### Worldwide Internet Radio
+- Access thousands of online radio stations through the Radio Browser API.
+- Search radio stations by name.
+- Browse stations by country.
+- Discover popular radio stations.
+- Display station logos with the WaveDrive logo as a fallback.
+- Real-time song and artist information when provided by the broadcaster.
+- Automatic reconnection when a stream is interrupted.
+- Background audio playback with the phone screen turned off.
+
+### Android Auto
+- Dedicated Android Auto media integration.
+- Browse favorites, recently played stations, popular stations, countries, and music genres.
+- Access custom favorite groups.
+- Display station artwork and currently playing songs.
+- Playback controls directly on the car's infotainment screen.
+- Steering wheel media controls.
+- Voice-controlled radio station search through Google's voice assistant, subject to assistant and device support.
+
+### Favorites & Personalization
+- Save unlimited favorite radio stations.
+- Create, edit, and delete custom favorite groups.
+- Organize stations into personal categories.
+- Recently played stations history.
+- Automatic resume of the last played station when starting the application.
+
+### Audio Equalizer
+- Adjustable frequency bands.
+- Flat, Bass, Rock, Pop, Jazz, and Vocal presets.
+- Automatically saved audio preferences.
+- Equalizer support depending on device capabilities.
+
+### Radio Alarm
+- Wake up to your favorite radio station.
+- Custom alarm time.
+- Select repeat days of the week.
+- Automatic alarm rescheduling after device restart.
+- Android system alarm integration.
+
+### Sleep Timer
+- Automatically stop radio playback after a selected period.
+- Available durations: 15, 30, 60, and 90 minutes.
+- Remaining time countdown.
+- Cancel the timer at any time.
+
+### Home Screen Widget
+- Control radio playback directly from the Android home screen.
+- Display the current radio station and song information.
+- Station artwork.
+- Play/Pause controls.
+- Previous and next station controls.
+
+### Driving Mode
+- Simplified interface with large playback controls.
+- Quick access to favorite radio stations.
+- Large station artwork and song information.
+- Designed for easy operation while parked and for devices without Android Auto.
+
+### Voice Search
+- Search and play radio stations using voice commands.
+- Prioritized search through favorites and recently played stations.
+- Worldwide station discovery through Radio Browser.
+- Integration with Google's voice assistant.
+
+Example: *"Hey Google, play BBC Radio 1 on WaveDrive."*
+
+### User Interface
+- Modern dark interface with cyan accents.
+- Custom WaveDrive branding and splash screen.
+- Compact mini-player.
+- Full-screen radio player.
+- Integrated settings.
+- Background battery usage assistance.
+
+### Multilingual Support
+- 🇬🇧 English
+- 🇸🇪 Swedish
+- 🇭🇷 Croatian
+
+### Updates
+- Automatic update checks for the GitHub APK edition.
+- Integrated APK download and installation assistance.
+- Manual update checks.
+- Google Play-managed updates for the Play Store edition.
+- Localized "What's New" notification after installing a new version.
+- Version information and release notes.
+
+### Privacy & Accessibility
+- No registration or user account required.
+- No subscription fees.
+- No developer-integrated advertising or analytics SDKs.
+- Favorites, preferences, and playback history stored locally.
+- No paid backend services.
+- Independent radio broadcasts may contain advertising.
+
+[Privacy Policy](https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md)
+
+## Technology
+
+- Flutter & Dart
+- Kotlin
+- Android SDK
+- Android Auto Media Integration
+- Radio Browser API
+- Just Audio
+- Audio Service
+- Local device storage
+
+## Download
+
+The latest Android APK and Android App Bundle are available through GitHub Releases.
+
+[Download WaveDrive](https://github.com/tdavor/WaveDrive/releases)
+
+## Support the Project
+
+WaveDrive is an independent project developed by **Kutija**.
+
+The application is completely free and supported by voluntary donations. If you enjoy using WaveDrive and would like to support its continued development, consider buying me a coffee.
+
+[☕ Buy Me a Coffee](https://buymeacoffee.com/wjkrddbhyx)
+
+---
+
+**WaveDrive — Your road. Your radio.**
+
+Made for radio lovers. Built for the road.
