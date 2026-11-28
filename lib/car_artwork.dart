@@ -17,8 +17,12 @@ class CarArtwork {
   int _running=0;
   static const _authority='com.wavedrive.wavedrive.artwork';
   String _key(Station s)=>base64Url.encode(utf8.encode(s.id)).replaceAll('=','');
-  Uri get logo=>Uri(scheme:'content',host:_authority,path:'/logo');
-  Uri uri(Station s){
+  Uri? get logo=>Platform.isAndroid?Uri(scheme:'content',host:_authority,path:'/logo'):fallback;
+  Uri? uri(Station s){
+    if(!Platform.isAndroid){
+      final file=_file(s);
+      return file!=null&&file.existsSync()?file.uri:fallback;
+    }
     final key=_key(s);
     return key.isEmpty||key.length>180?logo:Uri(scheme:'content',host:_authority,path:'/$key',queryParameters:{'v':_file(s)?.existsSync()==true?'1':'0'});
   }
