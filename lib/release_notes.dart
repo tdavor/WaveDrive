@@ -14,6 +14,16 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.1',[
+    ReleaseChange('Stabilized player commands, station changes and reconnection; obsolete stream loads are cancelled.','Stabilare uppspelning, stationsbyten och återanslutning; inaktuella strömladdningar avbryts.','Stabilizirane naredbe playera, promjena stanica i ponovno povezivanje; zastarjela učitavanja se prekidaju.'),
+    ReleaseChange('Limited artwork cache and image sizes, with retry of unavailable artwork.','Begränsad bildcache och bildstorlek, med nya försök för otillgängliga bilder.','Ograničena predmemorija i veličina slika, uz ponovne pokušaje nedostupnih slika.'),
+    ReleaseChange('Safer recovery of saved stations and groups; original damaged records are retained locally for recovery.','Säkrare återställning av sparade stationer och grupper; skadade originalposter behålls lokalt för återställning.','Sigurniji oporavak spremljenih stanica i grupa; oštećeni izvorni zapisi čuvaju se lokalno za oporavak.'),
+    ReleaseChange('Single native alarm configuration and accurate scheduling feedback.','En gemensam alarmkonfiguration och korrekt besked om schemaläggning.','Jedinstvene postavke alarma i točna povratna informacija o zakazivanju.'),
+    ReleaseChange('Reduced statistics writes and improved song-history handling.','Färre statistikskrivningar och förbättrad låthistorik.','Rjeđe spremanje statistike i poboljšana povijest pjesama.'),
+    ReleaseChange('Stable-release updates only, with file-size, checksum when supplied, version and signing checks.','Endast stabila uppdateringar, med kontroll av filstorlek, kontrollsumma när tillgänglig, version och signatur.','Samo stabilne nadogradnje uz provjeru veličine, kontrolnog zbroja kada je dostupan, verzije i potpisa.'),
+    ReleaseChange('Faster startup, cached directory results, cancelled obsolete searches and refreshed custom stations in Android Auto.','Snabbare start, cachade katalogresultat, avbrutna inaktuella sökningar och uppdaterade egna stationer i Android Auto.','Brže pokretanje, predmemorirani rezultati, prekid zastarjelih pretraga i osvježene vlastite stanice u Android Autu.'),
+    ReleaseChange('Expanded automated quality checks and pinned Flutter build version.','Utökade automatiska kvalitetskontroller och fast Flutter-version för byggen.','Proširene automatske QA provjere i fiksirana verzija Fluttera za build.'),
+  ]),
   ReleaseNotes('1.2.0',[
     ReleaseChange('Song history with broadcaster track information, station, time and YouTube/Spotify search.','Låthistorik med låtdata från radiostationen, station, tid och sökning på YouTube/Spotify.','Povijest pjesama s podacima stanice, nazivom stanice, vremenom i pretragom na YouTubeu/Spotifyju.'),
     ReleaseChange('Microphone button for voice search using Android speech recognition.','Mikrofonknapp för röstsökning via Androids taligenkänning.','Tipka mikrofona za glasovno pretraživanje putem Android prepoznavanja govora.'),
