@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'radio_handler.dart';
 import 'release_notes.dart';
 import 'listening_store.dart';
+import 'serial_commands.dart';
 import 'update_service.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -18,7 +19,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.0';
+const appVersion='1.2.1';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -29,12 +30,17 @@ Future<Uri?> prepareBrandArtwork() async {
     final dir=await getApplicationSupportDirectory();
     final file=File('${dir.path}/wavedrive_brand.webp');
     final data=await rootBundle.load(brandLogo);
-    await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes),flush:true);
+    if(!await file.exists()||await file.length()!=data.lengthInBytes){
+      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes),flush:true);
+    }
     return file.uri;
   }catch(e){debugPrint('WaveDrive artwork: $e');return null;}
 }
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Limit decoded station art retained by Flutter. Visible images remain usable.
+  PaintingBinding.instance.imageCache.maximumSizeBytes=32*1024*1024;
+  PaintingBinding.instance.imageCache.maximumSize=150;
   final fallbackArt=await prepareBrandArtwork().timeout(const Duration(seconds:2),onTimeout:()=>null);
   radio=await AudioService.init(builder:()=>RadioHandler(fallbackArt:fallbackArt),config:const AudioServiceConfig(androidNotificationChannelId:'com.wavedrive.radio.media',androidNotificationChannelName:'WaveDrive media playback',androidNotificationIcon:'drawable/ic_wavedrive_notification',androidNotificationClickStartsActivity:true,androidNotificationOngoing:false,androidStopForegroundOnPause:false));
   final session=await AudioSession.instance;
@@ -49,7 +55,7 @@ class _WaveSplashState extends State<WaveSplash> {
   Timer? _timer;
   @override void initState(){
     super.initState();
-    _timer=Timer(const Duration(milliseconds:1400),(){
+    _timer=Timer(const Duration(milliseconds:500),(){
       if(!mounted)return;
       Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
         pageBuilder:(_,__,___)=>const RadioHome(),
@@ -79,11 +85,14 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Station? current;
   String country='',lang='en',error='';
   int tab=0, request=0;
+  SearchCancellation? _searchCancellation;
+  final _prefsWrites=SerialCommands();
+  void refreshHome(VoidCallback action){if(mounted)setState(action);}
   bool loading=false;
   String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
   StreamSubscription<MediaItem?>? mediaSub;
   StreamSubscription<int>? historySub;
-  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){setState(()=>current=radio.station(m));}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){final next=radio.station(m),old=current;if(old==null||old.id!=next.id||old.name!=next.name||old.url!=next.url||old.logo!=next.logo||old.country!=next.country||old.codec!=next.codec||old.bitrate!=next.bitrate){setState(()=>current=next);}}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});}
   bool _preferencesReady=false,_phoneStartupDone=false;
   bool autoResume=false;
   String appearanceMode='dark';
@@ -114,14 +123,31 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   bool checkingUpdate=false;
   final updater=UpdateService();
   Future<void> init() async {
-    final p=await SharedPreferences.getInstance();
-    List<Station> read(String key)=>(jsonDecode(p.getString(key)??'[]') as List).map((j)=>Station.fromJson(Map<String,dynamic>.from(j))).toList();
+    SharedPreferences p;
+    try{p=await SharedPreferences.getInstance();}catch(e){if(mounted){_preferencesReady=true;await _phoneStartup();}return;}
+    List<Station> read(String key){
+      final raw=p.get(key);
+      if(raw is! String)return [];
+      final result=Station.decodeList(raw);
+      // Preserve the original value locally for recovery before any later save.
+      try{final parsed=jsonDecode(raw);if(parsed is! List||parsed.length!=result.length){if(!p.containsKey('recovery_'+key))unawaited(p.setString('recovery_'+key,raw));}}
+      catch(_){if(!p.containsKey('recovery_'+key))unawaited(p.setString('recovery_'+key,raw));}
+      return result;
+    }
     if(!mounted)return;
-    setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.getString('language')??'en';autoResume=p.getBool('auto_resume')??false;
-      final mode=p.getString('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode:'dark';
-      accentIndex=(p.getInt('appearance_accent')??0).clamp(0,accentPalette.length-1).toInt();
+    setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.get('language') is String?p.get('language') as String:'en';autoResume=p.get('auto_resume')==true;
+      final mode=p.get('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode as String:'dark';
+      accentIndex=(p.get('appearance_accent') is int?p.get('appearance_accent') as int:0).clamp(0,accentPalette.length-1).toInt();
     });
-    try{favoriteGroups=Map<String,dynamic>.from(jsonDecode(p.getString('favorite_groups')??'{}')).map((k,v)=>MapEntry(k,List<String>.from(v as List)));}catch(_){}
+    final rawGroups=p.get('favorite_groups');
+    if(rawGroups is String){
+      try{
+        final map=jsonDecode(rawGroups);
+        if(map is! Map)throw const FormatException('Invalid groups');
+        favoriteGroups={for(final e in map.entries)if(e.key is String&&e.value is List)e.key as String:(e.value as List).whereType<String>().toList()};
+        if(favoriteGroups.length!=map.length&&!p.containsKey('recovery_favorite_groups'))unawaited(p.setString('recovery_favorite_groups',rawGroups));
+      }catch(_){if(!p.containsKey('recovery_favorite_groups'))unawaited(p.setString('recovery_favorite_groups',rawGroups));}
+    }
     _preferencesReady=true;
     await _phoneStartup();
   }
@@ -160,20 +186,24 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     }catch(e){debugPrint('WaveDrive battery setup: $e');}
     finally{_batteryDialogOpen=false;}
   }
-  Future<void> save() async {
-    final p=await SharedPreferences.getInstance();
-    await p.setString('favorites',jsonEncode(favorites.map((s)=>s.toJson()).toList()));
-    radio.refreshChildren('favorites');
-    for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
-    await p.setString('language',lang);
+  Future<void> save(){
+    final snapshot=jsonEncode(favorites.map((s)=>s.toJson()).toList()),language=lang;
+    return _prefsWrites.run(()async{
+      final p=await SharedPreferences.getInstance();
+      await p.setString('favorites',snapshot);await p.setString('language',language);
+      radio.refreshChildren('favorites');
+      for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
+    });
   }
   Future<void> search() async {
+    _searchCancellation?.cancel();
+    final cancellation=SearchCancellation();_searchCancellation=cancellation;
     final id=++request;
     setState((){loading=true;error='';});
     final term=query.text.trim().toLowerCase();
     final selectedCountry=country.isEmpty?'':countryName(country).toLowerCase();
     final local=customStations.where((s)=>(term.isEmpty||s.name.toLowerCase().contains(term))&&(selectedCountry.isEmpty||s.country.toLowerCase()==selectedCountry||s.country.toLowerCase()==country.toLowerCase())).toList();
-    try {final result=await api.search(query.text,country);if(mounted&&id==request)setState(()=>stations=[...local,...result.where((s)=>!local.any((x)=>x.url==s.url))]);}
+    try {final result=await api.search(query.text,country,cancellation:cancellation);if(mounted&&id==request)setState(()=>stations=[...local,...result.where((s)=>!local.any((x)=>x.url==s.url))]);}
     catch(_){if(mounted&&id==request)setState((){stations=local;if(local.isEmpty)error=tr('Directory unavailable','Radiokatalogen är otillgänglig','Katalog nije dostupan');});}
     finally{if(mounted&&id==request)setState(()=>loading=false);}
   }
@@ -185,8 +215,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);mediaSub?.cancel();historySub?.cancel();query.dispose();super.dispose();}
-  Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();query.dispose();super.dispose();}
+  Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,cacheWidth:(size*3).round(),cacheHeight:(size*3).round(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
   String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
   final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
   String countryName(String code){
@@ -229,8 +259,21 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
         if(manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('You have the latest version','Du har senaste versionen','Imate najnoviju verziju'))));
         return;
       }
-      // Download automatically without a separate modal or download button.
-      // The system installation prompt is the only confirmation.
+      // One explicit in-app approval, just like the intended LionFlow flow.
+      // Android may still require system approval, depending on the device.
+      if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+      final approved=await showDialog<bool>(
+        context:context,
+        builder:(ctx)=>Theme(data:radioTheme,child:AlertDialog(
+          title:Text(tr('Update available','Uppdatering tillgänglig','Dostupna nadogradnja')),
+          content:Text(tr('Install WaveDrive ${update.version}? The update will download and install automatically after approval. Your settings and favorites are preserved.','Installera WaveDrive ${update.version}? Uppdateringen hämtas och installeras automatiskt efter ditt godkännande. Dina inställningar och favoriter behålls.','Instalirati WaveDrive ${update.version}? Nakon odobrenja nadogradnja se automatski preuzima i instalira. Postavke i favoriti ostaju sačuvani.')),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Later','Senare','Kasnije'))),
+            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Update now','Uppdatera nu','Nadogradi sada'))),
+          ],
+        )),
+      );
+      if(approved!=true||!mounted)return;
       _updateAttempted=true;
       await updater.download(update);
       if(!mounted)return;
@@ -238,7 +281,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       await _presentReadyUpdate();
     }catch(e){
       debugPrint('WaveDrive update: $e');
-      if(mounted&&manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check or download failed','Uppdateringen kunde inte kontrolleras eller hämtas','Provjera ili preuzimanje nadogradnje nije uspjelo'))));
+      if(mounted&&(manual||_updateAttempted))ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check or download failed','Uppdateringen kunde inte kontrolleras eller hämtas','Provjera ili preuzimanje nadogradnje nije uspjelo'))));
     }finally{checkingUpdate=false;}
   }
   Future<void> showSettings() async {

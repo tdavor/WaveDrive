@@ -57,7 +57,7 @@ extension WaveDriveFeatures on _RadioHomeState {
         Text(tr('Repeat on','Upprepa på','Ponavljaj')),
         Wrap(spacing:6,children:[for(var i=0;i<7;i++)FilterChip(label:Text([tr('Mon','Mån','Pon'),tr('Tue','Tis','Uto'),tr('Wed','Ons','Sri'),tr('Thu','Tor','Čet'),tr('Fri','Fre','Pet'),tr('Sat','Lör','Sub'),tr('Sun','Sön','Ned')][i]),selected:(days&(1<<i))!=0,onSelected:(v)=>refresh(()=>days=v?days|(1<<i):days&~(1<<i)))]),
         const SizedBox(height:12),
-        DropdownButtonFormField<String>(value:selected,decoration:InputDecoration(labelText:tr('Radio station','Radiostation','Radio stanica')),isExpanded:true,items:pool.values.map((s)=>DropdownMenuItem(value:s.id,child:Text(s.name,overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>refresh(()=>selected=v)),
+        DropdownButtonFormField<String>(initialValue:selected,decoration:InputDecoration(labelText:tr('Radio station','Radiostation','Radio stanica')),isExpanded:true,items:pool.values.map((s)=>DropdownMenuItem(value:s.id,child:Text(s.name,overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>refresh(()=>selected=v)),
         const SizedBox(height:16),
         Text(tr('Uses your media volume and an internet connection. Android may require alarm permission. It cannot ring if the phone is off or the app is force-stopped.','Använder medievolym och internetanslutning. Android kan kräva alarmbehörighet. Alarmet fungerar inte när telefonen är avstängd eller appen tvångsstoppats.','Koristi glasnoću medija i internetsku vezu. Android može tražiti dopuštenje za alarm. Ne radi dok je telefon isključen ili je aplikacija prisilno zaustavljena.')),
         const SizedBox(height:16),
@@ -72,8 +72,6 @@ extension WaveDriveFeatures on _RadioHomeState {
               return;
             }
             final station=selected==null?null:jsonEncode(pool[selected]!.toJson());
-            final prefs=await SharedPreferences.getInstance();
-            if(station!=null)await prefs.setString('radio_alarm_station',station);
             final ok=await channel.invokeMethod<bool>('alarmSave',{'enabled':enabled,'hour':time.hour,'minute':time.minute,'days':days==0?127:days,'station':station});
             if(ctx.mounted){
               ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(ok==true?tr('Alarm saved','Alarm sparat','Alarm spremljen'):tr('Alarm not saved','Alarmet sparades inte','Alarm nije spremljen'))));
@@ -93,7 +91,7 @@ extension WaveDriveFeatures on _RadioHomeState {
         await prefs.setString('favorite_groups',jsonEncode(favoriteGroups));
         radio.refreshChildren('favorites');
         for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
-        if(mounted)setState((){});
+        if(mounted)refreshHome((){});
         if(ctx.mounted)refresh((){});
       }
       Future<void> edit([String? old]) async {

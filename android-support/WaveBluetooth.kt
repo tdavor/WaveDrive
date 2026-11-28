@@ -41,12 +41,13 @@ object WaveBluetooth {
         if (intent.action != BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED &&
             intent.action != "android.bluetooth.action.LE_AUDIO_CONNECTION_STATE_CHANGED") return false
         if (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothProfile.STATE_CONNECTED) return false
+        if (intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1) == BluetoothProfile.STATE_CONNECTED) return false
         @Suppress("DEPRECATION")
         val device = if (Build.VERSION.SDK_INT >= 33)
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         else intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
-        if (device?.address != prefs(c).getString("address", null) ||
-            device == null || device.bondState != BluetoothDevice.BOND_BONDED) return false
+        if (device == null || device.address != prefs(c).getString("address", null) ||
+            device.bondState != BluetoothDevice.BOND_BONDED) return false
         val now = SystemClock.elapsedRealtime()
         if (now - lastConnection < 10000) return false
         lastConnection = now

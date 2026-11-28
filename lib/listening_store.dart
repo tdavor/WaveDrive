@@ -11,6 +11,9 @@ class ListeningStore {
   Station? _station;
   String? _lastTitle;
   String? _lastId;
+  int _accountedSeconds=0;
+  static const checkpointInterval=Duration(seconds:60);
+  void newStation(String id){_lastTitle=null;_lastId=null;}
   Stopwatch? _clock;
   Timer? _timer;
   void _enqueue(Future<void> Function(SharedPreferences) task){
@@ -21,7 +24,7 @@ class ListeningStore {
   }
   static String dayKey(DateTime t)=>'${t.year}-${t.month.toString().padLeft(2,'0')}-${t.day.toString().padLeft(2,'0')}';
   static List<Map<String,dynamic>> read(SharedPreferences p,String key){
-    try{return (jsonDecode(p.getString(key)??'[]') as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList();}
+    try{return (jsonDecode(p.getString(key)??'[]') as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((r)=>key==songsKey?r['title'] is String&&r['station'] is String&&r['at'] is String:r['day'] is String&&r['station'] is String&&r['id'] is String&&r['seconds'] is num).toList();}
     catch(_){return [];}
   }
   void observe(Station? station,String? title,bool audible){
@@ -31,20 +34,21 @@ class ListeningStore {
       _timer?.cancel();
       _timer=null;
       _station=next;
-      _clock=next==null?null:(Stopwatch()..start());
-      if(next!=null)_timer=Timer.periodic(const Duration(seconds:15),(_)=>_flush());
+      _clock=next==null?null:(Stopwatch()..start());_accountedSeconds=0;
+      if(next!=null)_timer=Timer.periodic(checkpointInterval,(_)=>_flush());
     }
     if(next==null||title==null||title.trim().isEmpty||title.trim()==next.name)return;
     final now=DateTime.now();
-    final track=title.trim();
+    final raw=title.trim();
+    final track=raw.length>1024?raw.substring(0,1024):raw;
     if(_lastId==next.id&&_lastTitle==track)return;
     _lastId=next.id;_lastTitle=track;
-    final record=<String,dynamic>{'station':next.name,'id':next.id,'title':track,'at':now.toIso8601String()};
+    final record=<String,dynamic>{'station':next.name,'id':next.id,'title':track,'at':now.toUtc().toIso8601String()};
     _enqueue((p) async {
       final rows=read(p,songsKey);
       if(rows.isNotEmpty&&rows.first['id']==record['id']&&rows.first['title']==track){
         final old=DateTime.tryParse('${rows.first['at']}');
-        if(old!=null&&now.difference(old)<const Duration(minutes:10))return;
+        if(old!=null&&now.difference(old)<const Duration(seconds:60))return;
       }
       await p.setString(songsKey,jsonEncode([record,...rows].take(500).toList()));
     });
@@ -53,13 +57,14 @@ class ListeningStore {
     final s=_station;
     final clock=_clock;
     if(s==null||clock==null)return;
-    final seconds=clock.elapsed.inSeconds;
+    final elapsed=clock.elapsed.inSeconds;
+    final seconds=elapsed-_accountedSeconds;
     if(seconds<=0)return;
-    clock.reset();
+    _accountedSeconds=elapsed;
     final now=DateTime.now();
     _enqueue((p) async {
-      final cutoff=dayKey(now.subtract(const Duration(days:364)));
-      final rows=read(p,statsKey).where((r)=>'${r['day']}'.compareTo(cutoff)>=0).toList();
+      final cutoff=dayKey(DateTime(now.year,now.month,now.day-364));
+      final rows=read(p,statsKey).where((r)=>r['day'] is String&&r['id'] is String&&r['seconds'] is num&&(r['day'] as String).compareTo(cutoff)>=0).toList();
       var remaining=seconds;
       var cursor=now.subtract(Duration(seconds:seconds));
       while(remaining>0){

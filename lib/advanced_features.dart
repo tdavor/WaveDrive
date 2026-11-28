@@ -8,7 +8,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     try{
       final spoken=await _RadioHomeState._batteryChannel.invokeMethod<String>('speechSearch',{'language':lang});
       if(!mounted||spoken==null||spoken.trim().isEmpty)return;
-      setState((){tab=0;query.text=spoken.trim();});
+      refreshHome((){tab=0;query.text=spoken.trim();});
       await search();
     }catch(_){_notice(tr('Speech recognition is unavailable on this device.','Taligenkänning är inte tillgänglig på enheten.','Prepoznavanje govora nije dostupno na ovom uređaju.'));}
   }
@@ -104,10 +104,14 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     final uri=Uri.tryParse(raw.trim());
     return uri!=null&&(uri.scheme=='https'||uri.scheme=='http')&&uri.host.isNotEmpty&&uri.userInfo.isEmpty;
   }
-  Future<void> _saveCustom() async {
-    final p=await SharedPreferences.getInstance();
-    await p.setString('custom_stations',jsonEncode(customStations.map((s)=>s.toJson()).toList()));
+  Future<void> _saveCustom({Station? changed,bool removed=false}) async {
+    final local=jsonEncode(customStations.map((s)=>s.toJson()).toList()),groups=jsonEncode(favoriteGroups);
+    await _prefsWrites.run(()async{
+      final p=await SharedPreferences.getInstance();
+      await p.setString('custom_stations',local);await p.setString('favorite_groups',groups);
+    });
     await save();
+    if(changed!=null)await radio.updateStoredCustomStation(changed,removed:removed);
     if(mounted)await search();
   }
   Future<void> customStationsPage() async {
@@ -117,7 +121,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
         onPressed:()async{
           final station=await _customStationDialog(ctx);
           if(station==null||!mounted)return;
-          setState((){customStations.add(station);favorites.add(station);});
+          refreshHome((){customStations.add(station);favorites.add(station);});
           if(ctx.mounted)refresh((){});
           await _saveCustom();
         },
@@ -128,18 +132,19 @@ extension AdvancedWaveFeatures on _RadioHomeState {
           onSelected:(v)async{
             if(v=='delete'){
               if(!await _confirmClear(ctx)||!mounted)return;
-              setState((){customStations.removeWhere((x)=>x.id==s.id);favorites.removeWhere((x)=>x.id==s.id);});
+              refreshHome((){customStations.removeWhere((x)=>x.id==s.id);favorites.removeWhere((x)=>x.id==s.id);recent.removeWhere((x)=>x.id==s.id);for(final ids in favoriteGroups.values){ids.remove(s.id);}});
               if(ctx.mounted)refresh((){});
-              await _saveCustom();
+              await _saveCustom(changed:s,removed:true);
             }else{
               final updated=await _customStationDialog(ctx,s);
               if(updated==null||!mounted)return;
-              setState((){
+              refreshHome((){
                 final i=customStations.indexWhere((x)=>x.id==s.id);if(i>=0)customStations[i]=updated;
                 final j=favorites.indexWhere((x)=>x.id==s.id);if(j>=0)favorites[j]=updated;
+                final k=recent.indexWhere((x)=>x.id==s.id);if(k>=0)recent[k]=updated;
               });
               if(ctx.mounted)refresh((){});
-              await _saveCustom();
+              await _saveCustom(changed:updated);
             }
           }
         )),
@@ -242,14 +247,14 @@ extension AdvancedWaveFeatures on _RadioHomeState {
       };
       return Theme(data:radioTheme,child:Scaffold(appBar:AppBar(title:Text(tr('Appearance','Utseende','Izgled'))),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
         Text(tr('Theme','Tema','Tema'),style:const TextStyle(fontWeight:FontWeight.bold)),
-        for(final e in options.entries)RadioListTile<String>(value:e.key,groupValue:appearanceMode,title:Text(e.value),onChanged:(v)async{if(v==null||!mounted)return;setState(()=>appearanceMode=v);refresh((){});await persist();}),
+        RadioGroup<String>(groupValue:appearanceMode,onChanged:(v)async{if(v==null||!mounted)return;refreshHome(()=>appearanceMode=v);refresh((){});await persist();},child:Column(children:[for(final e in options.entries)RadioListTile<String>(value:e.key,title:Text(e.value))])),
         const Divider(),Text(tr('Accent color','Accentfärg','Akcentna boja'),style:const TextStyle(fontWeight:FontWeight.bold)),
         const SizedBox(height:12),
         Wrap(spacing:12,runSpacing:12,children:[for(var i=0;i<accentPalette.length;i++)InkWell(
-          onTap:()async{if(!mounted)return;setState(()=>accentIndex=i);refresh((){});await persist();},
+          onTap:()async{if(!mounted)return;refreshHome(()=>accentIndex=i);refresh((){});await persist();},
           borderRadius:BorderRadius.circular(26),child:Container(width:48,height:48,decoration:BoxDecoration(color:accentPalette[i],shape:BoxShape.circle,border:Border.all(color:accentIndex==i?Theme.of(ctx).colorScheme.onSurface:Colors.transparent,width:3)),child:accentIndex==i?const Icon(Icons.check,color:Colors.black):null),
         )]),
-        const SizedBox(height:18),FilledButton.tonal(onPressed:()async{setState((){appearanceMode='dark';accentIndex=0;});refresh((){});await persist();},child:Text(tr('Restore default appearance','Återställ standardutseende','Vrati zadani izgled'))),
+        const SizedBox(height:18),FilledButton.tonal(onPressed:()async{refreshHome((){appearanceMode='dark';accentIndex=0;});refresh((){});await persist();},child:Text(tr('Restore default appearance','Återställ standardutseende','Vrati zadani izgled'))),
       ]))));
     })));
   }

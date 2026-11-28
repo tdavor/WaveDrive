@@ -29,8 +29,7 @@ object RadioCommands {
             if (finished) return
             finished = true
             handler.removeCallbacksAndMessages(null)
-            browser?.disconnect()
-            done()
+            try { browser?.disconnect() } finally { done() }
         }
         browser = MediaBrowserCompat(ctx,
             ComponentName(ctx.packageName, "com.ryanheise.audioservice.AudioService"),
@@ -82,35 +81,59 @@ object RadioAlarm {
         "allowed" to allowed(c))
     fun save(c: Context, enabled: Boolean, hour: Int, minute: Int, days: Int, station: String?): Boolean {
         require(hour in 0..23 && minute in 0..59 && days in 1..127)
-        if (enabled && (!allowed(c) || station.isNullOrEmpty())) return false
-        prefs(c).edit().putBoolean("enabled", enabled).putInt("hour", hour).putInt("minute", minute)
-            .putInt("days", days).putString("station", station).apply()
-        schedule(c)
-        return true
+        if (enabled && (!allowed(c) || !validStation(station))) return false
+        // Schedule first: a rejected system alarm must not be reported as saved.
+        if (!applySchedule(c, enabled, hour, minute, days)) return false
+        val saved = prefs(c).edit().putBoolean("enabled", enabled).putInt("hour", hour).putInt("minute", minute)
+            .putInt("days", days).putString("station", station).commit()
+        if (!saved) schedule(c)
+        return saved
     }
-    fun schedule(c: Context) {
-        manager(c).cancel(pending(c))
+    private fun validStation(raw: String?): Boolean = runCatching {
+        val json = JSONObject(raw ?: "")
+        val uri = android.net.Uri.parse(json.getString("url_resolved"))
+        json.getString("stationuuid").isNotBlank() && json.getString("name").isNotBlank() &&
+            (uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrBlank()
+    }.getOrDefault(false)
+
+    fun schedule(c: Context): Boolean {
         val p = prefs(c)
-        if (!p.getBoolean("enabled", false) || !allowed(c)) return
-        val now = System.currentTimeMillis()
-        val days = p.getInt("days", 127)
-        for (offset in 0..7) {
-            val date = Calendar.getInstance().apply {
-                add(Calendar.DAY_OF_YEAR, offset)
-                set(Calendar.HOUR_OF_DAY, p.getInt("hour", 7))
-                set(Calendar.MINUTE, p.getInt("minute", 0))
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
+        val enabled = p.getBoolean("enabled", false)
+        if (enabled && !validStation(p.getString("station", null))) return false
+        return applySchedule(c, enabled, p.getInt("hour", 7), p.getInt("minute", 0), p.getInt("days", 127))
+    }
+
+    private fun applySchedule(c: Context, enabled: Boolean, hour: Int, minute: Int, days: Int): Boolean {
+        return try {
+            if (!enabled) {
+                manager(c).cancel(pending(c))
+                return true
             }
-            val bit = (date.get(Calendar.DAY_OF_WEEK) + 5) % 7
-            if ((days and (1 shl bit)) == 0 || date.timeInMillis <= now) continue
-            val show = PendingIntent.getActivity(c, 72, Intent(c, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            try { manager(c).setAlarmClock(AlarmManager.AlarmClockInfo(date.timeInMillis, show), pending(c)) }
-            catch (e: SecurityException) { android.util.Log.w("WaveDrive", "Alarm permission revoked", e) }
-            return
+            if (!allowed(c)) return false
+            val now = System.currentTimeMillis()
+            for (offset in 0..7) {
+                val date = Calendar.getInstance().apply {
+                    add(Calendar.DAY_OF_YEAR, offset)
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val bit = (date.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                if ((days and (1 shl bit)) == 0 || date.timeInMillis <= now) continue
+                val show = PendingIntent.getActivity(c, 72, Intent(c, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                // The same pending intent replaces an existing alarm atomically.
+                manager(c).setAlarmClock(AlarmManager.AlarmClockInfo(date.timeInMillis, show), pending(c))
+                return true
+            }
+            false
+        } catch (e: Exception) {
+            android.util.Log.w("WaveDrive", "Could not schedule radio alarm", e)
+            false
         }
     }
+
 }
 
 class RadioAlarmReceiver : BroadcastReceiver() {
@@ -123,7 +146,8 @@ class RadioAlarmReceiver : BroadcastReceiver() {
         RadioAlarm.schedule(context)
         if (state["enabled"] != true) return
         val result = goAsync()
-        RadioCommands.send(context, "alarm", state["station"] as? String) { result.finish() }
+        try { RadioCommands.send(context, "alarm", state["station"] as? String) { result.finish() } }
+        catch (e: Exception) { android.util.Log.w("WaveDrive", "Alarm media service unavailable", e); result.finish() }
     }
 }
 
@@ -173,7 +197,8 @@ class WaveDriveWidget : AppWidgetProvider() {
             val command = action.substringAfter("com.wavedrive.WIDGET_")
             if (command !in listOf("previous", "toggle", "next")) return
             val result = goAsync()
-            RadioCommands.send(context, command, null) { result.finish() }
+            try { RadioCommands.send(context, command, null) { result.finish() } }
+            catch (e: Exception) { android.util.Log.w("WaveDrive", "Widget media service unavailable", e); result.finish() }
         }
     }
 }

@@ -17,6 +17,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.1'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -25,7 +26,7 @@ jobs:
       - name: Test search, release history and local listening data
         run: |
           flutter pub get
-          flutter test test/global_search_test.dart test/release_notes_test.dart test/listening_store_test.dart
+          flutter test
       - name: Prepare persistent APK signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.WAVEDRIVE_KEYSTORE_BASE64 }}
@@ -64,24 +65,23 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: WaveDrive-v1.2.0-Play-Bundle
+          name: WaveDrive-v1.2.1-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - name: Publish v1.2.0
+      - name: Publish v1.2.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.2.0 >/dev/null 2>&1; then
-            echo "Release already exists"
-          else
-            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.0-arm64.apk
-            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.0-arm32.apk
-            cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.0-x86_64.apk
-            gh release create v1.2.0 WaveDrive-v1.2.0-*.apk --target "$GITHUB_SHA" --title "WaveDrive" --latest --notes "Song history, microphone search, custom radio stations, listening statistics, optional Bluetooth auto play, stream information and personal appearance. All features localized in English, Swedish and Croatian."
+          if gh release view v1.2.1 --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
+            echo "Release already published"
+            exit 0
           fi
-          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.0.aab
-          if gh release view v1.2.0 --json assets --jq '.assets[].name' | grep -Fxq 'WaveDrive-v1.2.0.aab'; then
-            echo "App Bundle already attached"
-          else
-            gh release upload v1.2.0 WaveDrive-v1.2.0.aab
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.1-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.1-arm32.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.1-x86_64.apk
+          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.1.aab
+          if ! gh release view v1.2.1 >/dev/null 2>&1; then
+            gh release create v1.2.1 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Stability Update: serialized playback, bounded artwork cache, safer local recovery, native alarm scheduling, optimized statistics, stable verified updates and regression tests."
           fi
+          gh release upload v1.2.1 WaveDrive-v1.2.1-*.apk WaveDrive-v1.2.1.aab --clobber
+          gh release edit v1.2.1 --draft=false --latest
