@@ -107,6 +107,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
   Future<void> _saveCustom() async {
     final p=await SharedPreferences.getInstance();
     await p.setString('custom_stations',jsonEncode(customStations.map((s)=>s.toJson()).toList()));
+    await p.setString('favorite_groups',jsonEncode(favoriteGroups));
     await save();
     if(mounted)await search();
   }
@@ -128,7 +129,8 @@ extension AdvancedWaveFeatures on _RadioHomeState {
           onSelected:(v)async{
             if(v=='delete'){
               if(!await _confirmClear(ctx)||!mounted)return;
-              setState((){customStations.removeWhere((x)=>x.id==s.id);favorites.removeWhere((x)=>x.id==s.id);});
+              setState((){customStations.removeWhere((x)=>x.id==s.id);favorites.removeWhere((x)=>x.id==s.id);recent.removeWhere((x)=>x.id==s.id);for(final ids in favoriteGroups.values){ids.remove(s.id);}});
+              await radio.updateStoredCustomStation(s,removed:true);
               if(ctx.mounted)refresh((){});
               await _saveCustom();
             }else{
@@ -137,7 +139,9 @@ extension AdvancedWaveFeatures on _RadioHomeState {
               setState((){
                 final i=customStations.indexWhere((x)=>x.id==s.id);if(i>=0)customStations[i]=updated;
                 final j=favorites.indexWhere((x)=>x.id==s.id);if(j>=0)favorites[j]=updated;
+                final k=recent.indexWhere((x)=>x.id==s.id);if(k>=0)recent[k]=updated;
               });
+              await radio.updateStoredCustomStation(updated);
               if(ctx.mounted)refresh((){});
               await _saveCustom();
             }
