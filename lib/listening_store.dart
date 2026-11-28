@@ -11,7 +11,6 @@ class ListeningStore {
   Station? _station;
   String? _lastTitle;
   String? _lastId;
-  DateTime? _lastSongTime;
   Stopwatch? _clock;
   Timer? _timer;
   void _enqueue(Future<void> Function(SharedPreferences) task){
@@ -38,8 +37,8 @@ class ListeningStore {
     if(next==null||title==null||title.trim().isEmpty||title.trim()==next.name)return;
     final now=DateTime.now();
     final track=title.trim();
-    if(_lastId==next.id&&_lastTitle==track&&_lastSongTime!=null&&now.difference(_lastSongTime!)<const Duration(minutes:10))return;
-    _lastId=next.id;_lastTitle=track;_lastSongTime=now;
+    if(_lastId==next.id&&_lastTitle==track)return;
+    _lastId=next.id;_lastTitle=track;
     final record=<String,dynamic>{'station':next.name,'id':next.id,'title':track,'at':now.toIso8601String()};
     _enqueue((p) async {
       final rows=read(p,songsKey);
@@ -59,7 +58,7 @@ class ListeningStore {
     clock.reset();
     final now=DateTime.now();
     _enqueue((p) async {
-      final cutoff=dayKey(now.subtract(const Duration(days:365)));
+      final cutoff=dayKey(now.subtract(const Duration(days:364)));
       final rows=read(p,statsKey).where((r)=>'${r['day']}'.compareTo(cutoff)>=0).toList();
       var remaining=seconds;
       var cursor=now.subtract(Duration(seconds:seconds));
@@ -87,7 +86,6 @@ class ListeningStore {
     await checkpoint();
     _enqueue((p) async {await p.remove(key);});
     await _tail;
-    if(key==songsKey){_lastTitle=null;_lastId=null;_lastSongTime=null;}
   }
   static double? estimatedMbPerHour(int kbps)=>kbps>0?kbps*3600/8000:null;
 }
