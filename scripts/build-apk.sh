@@ -30,6 +30,7 @@ s=p.read_text().replace('</application>','<provider android:name=".StationArtwor
 s=s.replace('<application','<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application',1)
 s=s.replace('</application>','''<receiver android:name=".RadioAlarmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
 <receiver android:name=".WaveDriveWidget" android:exported="false" android:label="WaveDrive"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/wavedrive_widget_info"/></receiver></application>''')
+s=s.replace('</application>','<receiver android:name=".WaveUpdateResultReceiver" android:exported="false"/></application>')
 p.write_text(s)
 (res/'layout').mkdir(parents=True,exist_ok=True)
 (res/'layout'/'wavedrive_widget.xml').write_text('''<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#101520" android:gravity="center_vertical" android:padding="10dp" android:orientation="horizontal">
@@ -49,6 +50,7 @@ activity.parent.mkdir(parents=True,exist_ok=True)
 copyfile('android-support/MainActivity.kt',activity)
 copyfile('android-support/StationArtworkProvider.kt',activity.with_name('StationArtworkProvider.kt'))
 copyfile('android-support/RadioExtras.kt',activity.with_name('RadioExtras.kt'))
+copyfile('android-support/WaveUpdateInstaller.kt',activity.with_name('WaveUpdateInstaller.kt'))
 g=Path('android/app/build.gradle.kts')
 gradle=g.read_text()
 debug='signingConfig = signingConfigs.getByName("debug")'
@@ -146,6 +148,7 @@ s=p.read_text()
 permission='<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>'
 assert permission in s, 'Expected sideload permission not found'
 s=s.replace(permission, '')
+s=s.replace('<receiver android:name=".WaveUpdateResultReceiver" android:exported="false"/>','')
 p.write_text(s)
 PYPLAY
 flutter build appbundle --release --dart-define=PLAY_STORE=true
