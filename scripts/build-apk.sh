@@ -138,7 +138,7 @@ source.write_text(code)
 print('Enabled ExoPlayer network wake mode and optional equalizer')
 PY
 python3 scripts/patch-car-startup.py
-flutter analyze --no-fatal-infos --no-fatal-warnings lib
+flutter analyze --no-fatal-infos lib
 flutter build apk --release --split-per-abi
 
 # Build a Play-specific bundle after the regular GitHub APKs. Play manages
