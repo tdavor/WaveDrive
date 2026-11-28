@@ -18,33 +18,49 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     try{if(await launchUrl(uri,mode:LaunchMode.externalApplication))return;}catch(_){}
     _notice(tr('Could not open link','Kunde inte öppna länken','Poveznica se ne može otvoriti'));
   }
-  Future<void> songHistoryPage() async {
-    var rows=await radio.listening.records(ListeningStore.songsKey);
-    if(!mounted)return;
-    String filter='';
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
-      final visible=rows.where((r)=>('${r['title']} ${r['station']}').toLowerCase().contains(filter.toLowerCase())).toList();
-      return Scaffold(appBar:AppBar(title:Text(tr('Song history','Låthistorik','Povijest pjesama')),actions:[
-        IconButton(icon:const Icon(Icons.delete_sweep_outlined),tooltip:tr('Clear history','Rensa historik','Obriši povijest'),onPressed:()async{
-          if(!await _confirmClear(ctx))return;
-          await radio.listening.clear(ListeningStore.songsKey);
-          if(ctx.mounted)refresh(()=>rows=[]);
+  Future<void> loadSongHistory() async {
+    final generation=++_songHistoryRequest;
+    refreshHome(()=>_songHistoryLoading=true);
+    try{
+      final rows=await radio.listening.records(ListeningStore.songsKey);
+      if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryRows=rows);
+    }finally{
+      if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryLoading=false);
+    }
+  }
+
+  Widget songHistoryBody(){
+    final filter=_songHistoryFilter.toLowerCase();
+    final visible=_songHistoryRows.where((r)=>('${r['title']} ${r['station']}').toLowerCase().contains(filter)).toList();
+    return Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(16,8,8,4),child:Row(children:[
+        Expanded(child:Text(tr('Song history','Låthistorik','Povijest pjesama'),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold))),
+        IconButton(icon:const Icon(Icons.delete_sweep_outlined),tooltip:tr('Clear history','Rensa historik','Obriši povijest'),onPressed:_songHistoryLoading?null:()async{
+          if(!await _confirmClear(context)||!mounted)return;
+          final generation=++_songHistoryRequest;
+          refreshHome(()=>_songHistoryLoading=true);
+          try{
+            await radio.listening.clear(ListeningStore.songsKey);
+            if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryRows=[]);
+          }finally{
+            if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryLoading=false);
+          }
         })
-      ]),body:SafeArea(child:Column(children:[
-        Padding(padding:const EdgeInsets.all(12),child:TextField(onChanged:(value)=>refresh(()=>filter=value),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr('Search songs or stations','Sök låtar eller stationer','Traži pjesme ili stanice')))),
-        if(visible.isEmpty)Padding(padding:const EdgeInsets.all(20),child:Text(tr('No recorded song information. Stations must provide track metadata.','Ingen sparad låtinformation. Stationen måste skicka låtdata.','Nema spremljenih podataka o pjesmama. Stanica mora slati informacije o pjesmi.'))),
-        Expanded(child:ListView.separated(itemCount:visible.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
-          final row=visible[i];
-          final title='${row['title']}';
-          final at=DateTime.tryParse('${row['at']}')?.toLocal();
-          final date=at==null?'': '${ListeningStore.dayKey(at)} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')}';
-          return ListTile(leading:Icon(Icons.music_note,color:cyan),title:Text(title),subtitle:Text('${row['station']} • $date'),trailing:PopupMenuButton<String>(
-            onSelected:(value)=>_externalSongSearch(title,value=='youtube'),
-            itemBuilder:(_)=>[PopupMenuItem(value:'youtube',child:Text(tr('Search YouTube','Sök på YouTube','Traži na YouTubeu'))),PopupMenuItem(value:'spotify',child:Text(tr('Search Spotify','Sök på Spotify','Traži na Spotifyju')))],
-          ));
-        })),
-      ])));
-    }))));
+      ])),
+      Padding(padding:const EdgeInsets.all(12),child:TextField(controller:_songHistoryQuery,onChanged:(value)=>refreshHome(()=>_songHistoryFilter=value),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr('Search songs or stations','Sök låtar eller stationer','Traži pjesme ili stanice')))),
+      if(_songHistoryLoading)const LinearProgressIndicator(),
+      if(!_songHistoryLoading&&visible.isEmpty)Padding(padding:const EdgeInsets.all(20),child:Text(tr('No recorded song information. Stations must provide track metadata.','Ingen sparad låtinformation. Stationen måste skicka låtdata.','Nema spremljenih podataka o pjesmama. Stanica mora slati informacije o pjesmi.'))),
+      Expanded(child:ListView.separated(itemCount:visible.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+        final row=visible[i];
+        final title='${row['title']}';
+        final at=DateTime.tryParse('${row['at']}')?.toLocal();
+        final date=at==null?'': '${ListeningStore.dayKey(at)} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')}';
+        return ListTile(leading:Icon(Icons.music_note,color:cyan),title:Text(title),subtitle:Text('${row['station']} • $date'),trailing:PopupMenuButton<String>(
+          onSelected:(value)=>_externalSongSearch(title,value=='youtube'),
+          itemBuilder:(_)=>[PopupMenuItem(value:'youtube',child:Text(tr('Search YouTube','Sök på YouTube','Traži na YouTubeu'))),PopupMenuItem(value:'spotify',child:Text(tr('Search Spotify','Sök på Spotify','Traži na Spotifyju')))],
+        ));
+      })),
+    ]);
   }
 
   Future<bool> _confirmClear(BuildContext ctx)async=>await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(
