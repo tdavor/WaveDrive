@@ -27,12 +27,28 @@ res=Path('android/app/src/main/res')
 (res/'values').mkdir(parents=True,exist_ok=True)
 (res/'values'/'wavedrive_car_theme.xml').write_text('<resources><style name="WaveDriveCarTheme" parent="@android:style/Theme.Material.NoActionBar"><item name="android:colorAccent">#38BDF8</item></style></resources>')
 s=p.read_text().replace('</application>','<provider android:name=".StationArtworkProvider" android:authorities="${applicationId}.artwork" android:exported="true" android:grantUriPermissions="true"/></application>')
+s=s.replace('<application','<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application',1)
+s=s.replace('</application>','''<receiver android:name=".RadioAlarmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+<receiver android:name=".WaveDriveWidget" android:exported="false" android:label="WaveDrive"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/wavedrive_widget_info"/></receiver></application>''')
 p.write_text(s)
+(res/'layout').mkdir(parents=True,exist_ok=True)
+(res/'layout'/'wavedrive_widget.xml').write_text('''<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#101520" android:gravity="center_vertical" android:padding="10dp" android:orientation="horizontal">
+<ImageView android:id="@+id/widget_logo" android:layout_width="50dp" android:layout_height="50dp" android:src="@drawable/wavedrive_launch_logo" android:contentDescription="WaveDrive"/>
+<LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="8dp">
+<TextView android:id="@+id/widget_station" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" android:text="WaveDrive"/>
+<TextView android:id="@+id/widget_song" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#38BDF8" android:singleLine="true" android:ellipsize="end"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+<TextView android:id="@+id/widget_previous" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="|◀" android:textColor="#FFFFFF" android:textSize="21sp"/>
+<TextView android:id="@+id/widget_toggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="▶" android:textColor="#38BDF8" android:textSize="26sp"/>
+<TextView android:id="@+id/widget_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="▶|" android:textColor="#FFFFFF" android:textSize="21sp"/>
+</LinearLayout></LinearLayout></LinearLayout>''')
+(res/'xml'/'wavedrive_widget_info.xml').write_text('<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="250dp" android:minHeight="75dp" android:initialLayout="@layout/wavedrive_widget" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>')
 from shutil import copyfile
 activity=Path('android/app/src/main/kotlin/com/wavedrive/wavedrive/MainActivity.kt')
 activity.parent.mkdir(parents=True,exist_ok=True)
 copyfile('android-support/MainActivity.kt',activity)
 copyfile('android-support/StationArtworkProvider.kt',activity.with_name('StationArtworkProvider.kt'))
+copyfile('android-support/RadioExtras.kt',activity.with_name('RadioExtras.kt'))
 g=Path('android/app/build.gradle.kts')
 gradle=g.read_text()
 debug='signingConfig = signingConfigs.getByName("debug")'
