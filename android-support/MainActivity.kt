@@ -19,6 +19,11 @@ class MainActivity : AudioServiceActivity() {
     private var downloading = false
     private var preparingInstall = false
     private val updatePrefs get() = getSharedPreferences("wavedrive_verified_update", MODE_PRIVATE)
+    @Suppress("DEPRECATION")
+    private fun installedFromPlay(): Boolean = try {
+        val source = if (Build.VERSION.SDK_INT >= 30) packageManager.getInstallSourceInfo(packageName).installingPackageName else packageManager.getInstallerPackageName(packageName)
+        source == "com.android.vending"
+    } catch (_: Exception) { false }
     private val updatePermissionRequest = 9051
     private val speechRequest = 9052
     private val bluetoothRequest = 9053
@@ -166,7 +171,7 @@ class MainActivity : AudioServiceActivity() {
                         @Suppress("DEPRECATION")
                         val info = packageManager.getPackageInfo(packageName, 0)
                         result.success(mapOf("abi" to Build.SUPPORTED_ABIS.firstOrNull(),
-                            "version" to info.versionName))
+                            "version" to info.versionName, "fromPlay" to installedFromPlay()))
                     }
                     "download" -> {
                         WaveUpdateInstaller.clearFinishedSession(this)
@@ -176,7 +181,9 @@ class MainActivity : AudioServiceActivity() {
                         val digest = call.argument<String>("sha256")
                         val validVersion = version.matches(Regex("[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}"))
                         val allowedUrls = listOf("arm64", "arm32", "x86_64").map { "https://github.com/tdavor/WaveDrive/releases/download/v$version/WaveDrive-v$version-$it.apk" }
-                        if (downloading || preparingInstall || WaveUpdateInstaller.busy) {
+                        if (installedFromPlay()) {
+                            result.error("PLAY", "Google Play manages updates", null)
+                        } else if (downloading || preparingInstall || WaveUpdateInstaller.busy) {
                             result.error("BUSY", "Download already running", null)
                         } else if (!validVersion || address !in allowedUrls || size == null || size !in 1L..(250L*1024*1024) || (digest != null && !digest.matches(Regex("[0-9a-f]{64}")))) {
                             result.error("URL", "Unexpected update source", null)
@@ -241,6 +248,7 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "install" -> {
                         try {
+                            check(!installedFromPlay()) { "Google Play manages updates" }
                             check(updatePrefs.contains("version")) { "Download a verified update first" }
                             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
                                 // Android requires the initial source permission; resume automatically
@@ -266,6 +274,10 @@ class MainActivity : AudioServiceActivity() {
 
     private fun prepareInstall(complete: (String?, Exception?) -> Unit) {
         WaveUpdateInstaller.clearFinishedSession(this)
+        if (installedFromPlay()) {
+            complete(null, IllegalStateException("Google Play manages updates"))
+            return
+        }
         if (preparingInstall || downloading || WaveUpdateInstaller.busy) {
             complete(null, IllegalStateException("Update already in progress"))
             return
@@ -301,7 +313,7 @@ class MainActivity : AudioServiceActivity() {
             val actual = sha.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             check(actual == digest) { "Update checksum differs" }
         }
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES or (if (Build.VERSION.SDK_INT < 30) PackageManager.GET_SIGNATURES else 0) else PackageManager.GET_SIGNATURES
         val installed = packageManager.getPackageInfo(packageName, flags)
         val archive = packageManager.getPackageArchiveInfo(file.absolutePath, flags) ?: error("Invalid APK")
         check(archive.packageName == packageName) { "Wrong application package" }
