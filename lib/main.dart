@@ -204,7 +204,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   }
   void chooseCountry(String c){setState(()=>country=c);search();}
   void skip(int delta){unawaited(delta<0?radio.skipToPrevious():radio.skipToNext());}
-  ThemeData get radioTheme=>ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:accentPalette[accentIndex],brightness:lightTheme?Brightness.light:Brightness.dark),scaffoldBackgroundColor:background);
+  ThemeData get radioTheme=>(lightTheme?ThemeData.light(useMaterial3:true):ThemeData.dark(useMaterial3:true)).copyWith(scaffoldBackgroundColor:background,colorScheme:ColorScheme.fromSeed(seedColor:accentPalette[accentIndex],brightness:lightTheme?Brightness.light:Brightness.dark));
   bool _updateReady=false,_updateAttempted=false,_presentingUpdate=false;
   Future<void> _presentReadyUpdate() async {
     if(playStoreBuild||!mounted||!_updateReady||_presentingUpdate||
