@@ -18,7 +18,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.0';
+const appVersion='1.2.1';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -49,7 +49,7 @@ class _WaveSplashState extends State<WaveSplash> {
   Timer? _timer;
   @override void initState(){
     super.initState();
-    _timer=Timer(const Duration(milliseconds:1400),(){
+    _timer=Timer(const Duration(milliseconds:500),(){
       if(!mounted)return;
       Navigator.of(context).pushReplacement(PageRouteBuilder<void>(
         pageBuilder:(_,__,___)=>const RadioHome(),
@@ -79,6 +79,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Station? current;
   String country='',lang='en',error='';
   int tab=0, request=0;
+  SearchCancellation? _searchCancellation;
   bool loading=false;
   String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
   StreamSubscription<MediaItem?>? mediaSub;
@@ -115,7 +116,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   final updater=UpdateService();
   Future<void> init() async {
     final p=await SharedPreferences.getInstance();
-    List<Station> read(String key)=>(jsonDecode(p.getString(key)??'[]') as List).map((j)=>Station.fromJson(Map<String,dynamic>.from(j))).toList();
+    List<Station> read(String key)=>Station.decodeList(p.getString(key));
     if(!mounted)return;
     setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.getString('language')??'en';autoResume=p.getBool('auto_resume')??false;
       final mode=p.getString('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode:'dark';
@@ -168,12 +169,14 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     await p.setString('language',lang);
   }
   Future<void> search() async {
+    _searchCancellation?.cancel();
+    final cancellation=SearchCancellation();_searchCancellation=cancellation;
     final id=++request;
     setState((){loading=true;error='';});
     final term=query.text.trim().toLowerCase();
     final selectedCountry=country.isEmpty?'':countryName(country).toLowerCase();
     final local=customStations.where((s)=>(term.isEmpty||s.name.toLowerCase().contains(term))&&(selectedCountry.isEmpty||s.country.toLowerCase()==selectedCountry||s.country.toLowerCase()==country.toLowerCase())).toList();
-    try {final result=await api.search(query.text,country);if(mounted&&id==request)setState(()=>stations=[...local,...result.where((s)=>!local.any((x)=>x.url==s.url))]);}
+    try {final result=await api.search(query.text,country,cancellation:cancellation);if(mounted&&id==request)setState(()=>stations=[...local,...result.where((s)=>!local.any((x)=>x.url==s.url))]);}
     catch(_){if(mounted&&id==request)setState((){stations=local;if(local.isEmpty)error=tr('Directory unavailable','Radiokatalogen är otillgänglig','Katalog nije dostupan');});}
     finally{if(mounted&&id==request)setState(()=>loading=false);}
   }
@@ -185,8 +188,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);mediaSub?.cancel();historySub?.cancel();query.dispose();super.dispose();}
-  Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();query.dispose();super.dispose();}
+  Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,cacheWidth:(size*3).round(),cacheHeight:(size*3).round(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
   String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
   final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
   String countryName(String code){
