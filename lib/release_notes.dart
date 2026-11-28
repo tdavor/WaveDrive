@@ -14,6 +14,15 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.0',[
+    ReleaseChange('Song history with broadcaster track information, station, time and YouTube/Spotify search.','Låthistorik med låtdata från radiostationen, station, tid och sökning på YouTube/Spotify.','Povijest pjesama s podacima stanice, nazivom stanice, vremenom i pretragom na YouTubeu/Spotifyju.'),
+    ReleaseChange('Microphone button for voice search using Android speech recognition.','Mikrofonknapp för röstsökning via Androids taligenkänning.','Tipka mikrofona za glasovno pretraživanje putem Android prepoznavanja govora.'),
+    ReleaseChange('Add, edit and delete custom radio streams with optional logo URL.','Lägg till, redigera och ta bort egna radioströmmar med valfri logotyp-URL.','Dodavanje, uređivanje i brisanje vlastitih radio streamova uz neobavezni URL logotipa.'),
+    ReleaseChange('Local listening statistics: time, most listened stations and daily/monthly totals.','Lokal lyssningsstatistik: tid, mest lyssnade stationer och dagliga/månatliga summor.','Lokalna statistika slušanja: vrijeme, najslušanije stanice i dnevni/mjesečni zbrojevi.'),
+    ReleaseChange('Optional Bluetooth auto play for a selected paired audio device, subject to Android restrictions.','Valfri automatisk Bluetooth-uppspelning för vald parkopplad ljudenhet, med Androids begränsningar.','Neobavezna automatska Bluetooth reprodukcija za odabrani upareni audio uređaj, uz Androidova ograničenja.'),
+    ReleaseChange('Stream format, bitrate and estimated data use when available from the directory.','Strömformat, bithastighet och beräknad dataförbrukning när uppgifterna finns i katalogen.','Format streama, bitrate i procijenjena potrošnja podataka kada su dostupni u katalogu.'),
+    ReleaseChange('Personalize the accent color and switch between original dark, AMOLED black, light and system theme.','Anpassa accentfärg och välj original mörk, AMOLED-svart, ljus eller systemtema.','Prilagodi akcentnu boju i odaberi originalnu tamnu, AMOLED crnu, svijetlu ili temu sustava.'),
+  ]),
   ReleaseNotes('1.1.2',[
     ReleaseChange('What’s New now shows the three latest releases, grouped by version, even if you have already read earlier release notes.','Nyheter visar nu de tre senaste versionerna, grupperade efter version, även om du redan har läst tidigare ändringar.','Što je novo sada prikazuje tri posljednje verzije, grupirane po verzijama, čak i ako su prethodne novosti već pročitane.'),
   ]),
