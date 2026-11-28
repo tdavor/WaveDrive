@@ -50,6 +50,24 @@ change(java / 'AudioService.java', [
             result.sendResult(children);
             return;
         }'''),
+    ('mediaSession.setMetadata(mediaMetadata);',
+     '''mediaSession.setMetadata(mediaMetadata);
+        Intent widget = new Intent("com.wavedrive.WIDGET_STATE")
+                .setClassName(getPackageName(), getPackageName() + ".WaveDriveWidget");
+        String station = mediaMetadata.getString("stationName");
+        String title = mediaMetadata.getString(MediaMetadataCompat.METADATA_KEY_TITLE);
+        widget.putExtra("station", station != null ? station : title);
+        widget.putExtra("song", title != null && !title.equals(station) ? title : "");
+        widget.putExtra("art", mediaMetadata.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI));
+        sendBroadcast(widget);'''),
+    ('mediaSession.setPlaybackState(stateBuilder.build());\n        mediaSession.setRepeatMode(repeatMode);',
+     '''mediaSession.setPlaybackState(stateBuilder.build());
+        if (wasPlaying != playing) {
+            sendBroadcast(new Intent("com.wavedrive.WIDGET_STATE")
+                .setClassName(getPackageName(), getPackageName() + ".WaveDriveWidget")
+                .putExtra("playing", playing));
+        }
+        mediaSession.setRepeatMode(repeatMode);'''),
     ('mediaSession.setSessionActivity(contentIntent);',
      '''// The car uses the media browser, not a phone Activity shortcut.
         mediaSession.setSessionActivity(null);'''),
