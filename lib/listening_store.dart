@@ -32,7 +32,7 @@ class ListeningStore {
       _timer?.cancel();
       _timer=null;
       _station=next;
-      _clock=next==null?null:Stopwatch()..start();
+      _clock=next==null?null:(Stopwatch()..start());
       if(next!=null)_timer=Timer.periodic(const Duration(seconds:15),(_)=>_flush());
     }
     if(next==null||title==null||title.trim().isEmpty||title.trim()==next.name)return;
