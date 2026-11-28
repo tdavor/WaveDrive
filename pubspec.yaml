@@ -1,7 +1,7 @@
 name: wavedrive
 description: Your road. Your radio.
 publish_to: none
-version: 1.0.10+16
+version: 1.0.11+17
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
@@ -11,7 +11,7 @@ dependencies:
   path_provider: ^2.1.5
   url_launcher: ^6.3.2
   rxdart: ^0.28.0
-  audio_service: ^0.18.18
+  audio_service: 0.18.19
   just_audio: 0.9.46
   shared_preferences: ^2.3.5
   audio_session: ^0.1.25
