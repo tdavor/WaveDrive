@@ -6,6 +6,26 @@ WaveDrive is a free, modern internet radio application for Android, designed for
 
 Discover thousands of radio stations from around the world, organize your favorites, personalize your audio experience, and enjoy your favorite music wherever the road takes you.
 
+## Screenshots
+
+Actual screenshots of WaveDrive v1.1.2 on an Android emulator.
+
+<p>
+  <img src="docs/screenshots/home.png" alt="Discover and search radio stations" width="240" />
+  <img src="docs/screenshots/player.png" alt="Full-screen radio player" width="240" />
+  <img src="docs/screenshots/settings.png" alt="Playback settings and extra features" width="240" />
+</p>
+
+Discover and search radio stations · Full-screen radio player · Playback settings and extra features
+
+<p>
+  <img src="docs/screenshots/radio-alarm.png" alt="Radio alarm configuration" width="240" />
+  <img src="docs/screenshots/whats-new.png" alt="What's New – recent release history" width="240" />
+</p>
+
+Radio alarm configuration · What's New – recent release history
+
+
 ## Features
 
 ### Worldwide Internet Radio
