@@ -336,7 +336,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     )));
   }
   void openPlayer([Station? selected]){
-    if(selected!=null&&selected.id!=radio.current?.id){unawaited(play(selected));}
+    if(selected!=null&&(selected.id!=radio.current?.id||selected.url!=radio.current?.url)){unawaited(play(selected));}
     else if(selected!=null&&!radio.playbackState.value.playing){unawaited(radio.play());}
     Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>Theme(data:radioTheme,child:Scaffold(
       appBar:AppBar(backgroundColor:background,title:Text(tr('Now playing','Spelas nu','Trenutno svira'))),
