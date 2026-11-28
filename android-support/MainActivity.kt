@@ -37,6 +37,14 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         WaveUpdateInstaller.resume(this)
+        // After a successful replacement, remove only the downloaded APK;
+        // never clear the application's preferences or listening history.
+        @Suppress("DEPRECATION")
+        val installed = packageManager.getPackageInfo(packageName, 0).versionName
+        if (!downloading && !preparingInstall && !WaveUpdateInstaller.busy && installed == updatePrefs.getString("version", null)) {
+            apkFile.delete()
+            updatePrefs.edit().clear().apply()
+        }
     }
 
     override fun onPause() {
@@ -161,6 +169,7 @@ class MainActivity : AudioServiceActivity() {
                             "version" to info.versionName))
                     }
                     "download" -> {
+                        WaveUpdateInstaller.clearFinishedSession(this)
                         val address = call.argument<String>("url") ?: ""
                         val version = call.argument<String>("version")?.removePrefix("v") ?: ""
                         val size = call.argument<Number>("size")?.toLong()
@@ -256,6 +265,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun prepareInstall(complete: (String?, Exception?) -> Unit) {
+        WaveUpdateInstaller.clearFinishedSession(this)
         if (preparingInstall || downloading || WaveUpdateInstaller.busy) {
             complete(null, IllegalStateException("Update already in progress"))
             return
