@@ -83,7 +83,50 @@ if 'setWakeMode(C.WAKE_MODE_NETWORK)' not in code:
     assert match, 'Cannot locate just_audio ExoPlayer initialization; check package version'
     code=code[:match.end()]+ '\n'+match.group(1)+'player.setWakeMode(C.WAKE_MODE_NETWORK);'+code[match.end():]
     source.write_text(code)
-print('Enabled ExoPlayer network wake mode')
+# Equalizer availability differs across devices/audio outputs. Never let an
+# unavailable effect prevent regular radio playback; use Android's 100 mB/dB.
+edits = [
+    ('''                AudioEffect audioEffect = decodeAudioEffect(rawAudioEffect, this.audioSessionId);
+                if ((Boolean)json.get("enabled")) {
+                    audioEffect.setEnabled(true);
+                }
+                audioEffects.add(audioEffect);
+                audioEffectsMap.put((String)json.get("type"), audioEffect);''',
+     '''                try {
+                    AudioEffect audioEffect = decodeAudioEffect(rawAudioEffect, this.audioSessionId);
+                    if ((Boolean)json.get("enabled")) {
+                        audioEffect.setEnabled(true);
+                    }
+                    audioEffects.add(audioEffect);
+                    audioEffectsMap.put((String)json.get("type"), audioEffect);
+                } catch (RuntimeException e) {
+                    if (!"AndroidEqualizer".equals(json.get("type"))) throw e;
+                    android.util.Log.w("WaveDrive", "Equalizer unavailable", e);
+                }'''),
+    ('audioEffectsMap.get(type).setEnabled(enabled);',
+     'if (audioEffectsMap.containsKey(type)) audioEffectsMap.get(type).setEnabled(enabled);'),
+    ('ArrayList<Object> rawBands = new ArrayList<>();\n        for (short i = 0; i < equalizer.getNumberOfBands(); i++) {',
+     '''ArrayList<Object> rawBands = new ArrayList<>();
+        if (equalizer == null) return mapOf("parameters", mapOf("minDecibels", -15.0, "maxDecibels", 15.0, "bands", rawBands));
+        for (short i = 0; i < equalizer.getNumberOfBands(); i++) {'''),
+    ('equalizer.getBandLevel(i) / 1000.0', 'equalizer.getBandLevel(i) / 100.0'),
+    ('equalizer.getBandLevelRange()[0] / 1000.0', 'equalizer.getBandLevelRange()[0] / 100.0'),
+    ('equalizer.getBandLevelRange()[1] / 1000.0', 'equalizer.getBandLevelRange()[1] / 100.0'),
+    ('((Equalizer)audioEffectsMap.get("AndroidEqualizer")).setBandLevel((short)bandIndex, (short)(Math.round(gain * 1000.0)));',
+     '''Equalizer eq = (Equalizer)audioEffectsMap.get("AndroidEqualizer");
+        if (eq != null && bandIndex < eq.getNumberOfBands()) {
+            int mB = (int)Math.round(gain * 100.0);
+            short[] range = eq.getBandLevelRange();
+            eq.setBandLevel((short)bandIndex, (short)Math.max(range[0], Math.min(range[1], mB)));
+        }''')
+]
+code=source.read_text()
+for old,new in edits:
+    if new not in code:
+        assert code.count(old)==1, 'Unexpected just_audio equalizer implementation: '+old[:60]
+        code=code.replace(old,new,1)
+source.write_text(code)
+print('Enabled ExoPlayer network wake mode and optional equalizer')
 PY
 python3 scripts/patch-car-startup.py
 flutter analyze --no-fatal-infos --no-fatal-warnings lib
