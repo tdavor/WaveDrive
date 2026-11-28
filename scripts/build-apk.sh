@@ -63,6 +63,10 @@ gradle=gradle.replace('buildTypes {','''signingConfigs {
         }
     }
     buildTypes {''',1).replace(debug,'signingConfig = signingConfigs.getByName("waveRelease")')
+# RadioExtras.kt uses MediaBrowserCompat/MediaControllerCompat directly.
+# audio_service declares androidx.media as an implementation dependency,
+# so its classes are not on the app module's Kotlin compile classpath.
+gradle += '\n\ndependencies {\n    implementation("androidx.media:media:1.4.3")\n}\n'
 g.write_text(gradle)
 PY
 python3 scripts/generate_branding.py
