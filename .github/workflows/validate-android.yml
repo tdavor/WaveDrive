@@ -1,7 +1,7 @@
 name: Validate Android pull request
 on:
   push:
-    branches: [features-120]
+    branches: [stability-121]
   pull_request:
     branches: [main]
     paths-ignore:
@@ -22,6 +22,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.1'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -30,7 +31,7 @@ jobs:
       - name: Run unit tests
         run: |
           flutter pub get
-          flutter test test/global_search_test.dart test/release_notes_test.dart test/listening_store_test.dart
+          flutter test
       - name: Generate disposable validation key
         run: |
           keytool -genkeypair -alias wavedrive -keyalg RSA -keysize 2048 -validity 2 -storetype PKCS12 -keystore "$RUNNER_TEMP/validation.p12" -storepass validation-only -keypass validation-only -dname "CN=CI Validation"
