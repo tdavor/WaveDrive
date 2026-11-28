@@ -33,7 +33,7 @@ class RadioHandler extends BaseAudioHandler {
       refreshChildren(key);
     }
     _active=removed?_active.where((s)=>s.id!=station.id).toList():_active.map((s)=>s.id==station.id?station:s).toList();
-    if(!removed){_browseStations[station.id]=station;if(current?.id==station.id&&current?.url==station.url){current=station;mediaItem.add(_playingItem(station));}}
+    if(!removed){_browseStations[station.id]=station;if(current?.id==station.id&&current?.url==station.url){current=station;mediaItem.add(_playingItem(station));unawaited(_preparePlayingArtwork(station,_generation));}}
     refreshChildren('favorites');refreshChildren('recent');
   }
   final equalizer=AndroidEqualizer();
@@ -173,7 +173,7 @@ class RadioHandler extends BaseAudioHandler {
   Station station(MediaItem m)=>Station(m.id,m.extras?['stationName'] as String? ?? m.title,m.extras?['url'] as String? ?? '',m.extras?['country'] as String? ?? '',m.extras?['logo'] as String? ?? '',bitrate:(m.extras?['bitrate'] as num?)?.toInt()??0,codec:m.extras?['codec'] as String? ?? '');
   Future<List<Station>> stored(String key) async {
     final p=await SharedPreferences.getInstance();await p.reload();
-    return Station.decodeList(p.getString(key));
+    final raw=p.get(key);return Station.decodeList(raw is String?raw:null);
   }
   @override Future<List<MediaItem>> getChildren(String parentMediaId,[Map<String,dynamic>? options]) async {
     if(parentMediaId==AudioService.browsableRootId||parentMediaId=='countries'||parentMediaId=='genres'){
@@ -192,9 +192,10 @@ class RadioHandler extends BaseAudioHandler {
       if(parentMediaId=='favorites'||parentMediaId.startsWith('favgroup:')){
         final favorites=await stored('favorites');
         final p=await SharedPreferences.getInstance();await p.reload();
-        final groups=Map<String,dynamic>.from(jsonDecode(p.getString('favorite_groups')??'{}'));
+        Map<String,dynamic> groups={};
+        try{final raw=p.get('favorite_groups');if(raw is String){final map=jsonDecode(raw);if(map is Map)groups=Map<String,dynamic>.from(map);}}catch(_){}
         if(parentMediaId=='favorites')return [...groups.keys.map((name)=>_folder('favgroup:'+name,name)),..._remember('favorites',favorites)];
-        final ids=(groups[parentMediaId.substring(9)] as List?)??[];
+        final rawIds=groups[parentMediaId.substring(9)];final ids=rawIds is List?rawIds.whereType<String>().toList():<String>[];
         return _remember(parentMediaId,favorites.where((s)=>ids.contains(s.id)).toList());
       }
       if(parentMediaId=='recent')return _remember(parentMediaId,await stored(parentMediaId));
@@ -270,7 +271,14 @@ class RadioHandler extends BaseAudioHandler {
     if(!_valid(generation))return;
     try{
       final p=await SharedPreferences.getInstance();
-      final recent=[s,...(await stored('recent')).where((x)=>x.id!=s.id)].take(50);
+      var entry=s;
+      if(s.id.startsWith('custom:')){
+        final local=await stored('custom_stations');
+        final matches=local.where((x)=>x.id==s.id);
+        if(matches.isEmpty)return;
+        entry=matches.first;
+      }
+      final recent=[entry,...(await stored('recent')).where((x)=>x.id!=s.id)].take(50);
       if(!_valid(generation))return;
       await p.setString('recent',jsonEncode(recent.map((x)=>x.toJson()).toList()));
       refreshChildren('recent');historyChanged.add(historyChanged.value+1);
@@ -297,7 +305,7 @@ class RadioHandler extends BaseAudioHandler {
       }
       _loadedId=s.id;_loadedUrl=s.url;
       _subscribeMetadata(s,generation);
-      await restoreEqualizer();
+      unawaited(restoreEqualizer());
       if(!_valid(generation))return;
       _startPlayback(generation);
       unawaited(_rememberPlayed(s,generation));
@@ -380,20 +388,21 @@ class RadioHandler extends BaseAudioHandler {
     try{
       final p=await SharedPreferences.getInstance();
       final enabled=p.getBool('eq_enabled')??false;
-      if(!enabled)return;
+      if(!enabled){await equalizer.setEnabled(false).timeout(const Duration(seconds:2));return;}
       final parameters=await equalizer.parameters.timeout(const Duration(seconds:3));
       final gains=p.getStringList('eq_gains')??[];
       for(final band in parameters.bands){
-        if(band.index<gains.length)await band.setGain((double.tryParse(gains[band.index])??0).clamp(parameters.minDecibels,parameters.maxDecibels).toDouble());
+        if(band.index<gains.length)await band.setGain((double.tryParse(gains[band.index])??0).clamp(parameters.minDecibels,parameters.maxDecibels).toDouble()).timeout(const Duration(seconds:2));
       }
-      await equalizer.setEnabled(true);
+      await equalizer.setEnabled(true).timeout(const Duration(seconds:2));
     }catch(e){print('WaveDrive equalizer unavailable: $e');}
   }
   @override Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {
     final intent=++_intentSerial;
     final q=query.trim().replaceAll(RegExp(r'\s+'),' ');
     if(q.isEmpty){await play();return;}
-    final saved=[...await stored('favorites'),...await stored('recent'),...await stored('custom_stations')];
+    final seen=<String>{};
+    final saved=[for(final s in [...await stored('custom_stations'),...await stored('favorites'),...await stored('recent')])if(seen.add(s.id))s];
     if(intent!=_intentSerial)return;
     final exact=saved.where((s)=>s.name.toLowerCase()==q.toLowerCase()).toList();
     if(exact.isNotEmpty){await select(exact.first,saved);return;}
