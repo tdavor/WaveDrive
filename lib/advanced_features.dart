@@ -65,15 +65,17 @@ extension AdvancedWaveFeatures on _RadioHomeState {
       final firstDay=ListeningStore.dayKey(DateTime(now.year,now.month,1));
       final oldest=ListeningStore.dayKey(DateTime(now.year,now.month,now.day-364));
       final filtered=rows.where((r)=>period=='today'?r['day']==today:period=='month'?'${r['day']}'.compareTo(firstDay)>=0:'${r['day']}'.compareTo(oldest)>=0).toList();
-      final byStation=<String,int>{},byDay=<String,int>{};
+      final byStation=<String,int>{},byDay=<String,int>{},byMonth=<String,int>{};
       var total=0;
       for(final r in filtered){
         final seconds=(r['seconds'] as num? ?? 0).toInt();
         final name='${r['station']}',day='${r['day']}';
         total+=seconds;byStation.update(name,(x)=>x+seconds,ifAbsent:()=>seconds);byDay.update(day,(x)=>x+seconds,ifAbsent:()=>seconds);
+        if(day.length>=7)byMonth.update(day.substring(0,7),(x)=>x+seconds,ifAbsent:()=>seconds);
       }
       final ranked=byStation.entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
       final days=byDay.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
+      final months=byMonth.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
       return Scaffold(appBar:AppBar(title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),actions:[
         IconButton(icon:const Icon(Icons.refresh),tooltip:tr('Refresh','Uppdatera','Osvježi'),onPressed:()async{final latest=await radio.listening.records(ListeningStore.statsKey);if(ctx.mounted)refresh(()=>rows=latest);}),
         IconButton(icon:const Icon(Icons.delete_sweep_outlined),tooltip:tr('Clear statistics','Rensa statistik','Obriši statistiku'),onPressed:()async{if(await _confirmClear(ctx)){await radio.listening.clear(ListeningStore.statsKey);if(ctx.mounted)refresh(()=>rows=[]);}}),
@@ -90,6 +92,8 @@ extension AdvancedWaveFeatures on _RadioHomeState {
           Row(children:[Expanded(child:Text(e.key)),Text(_durationLabel(e.value))]),
           const SizedBox(height:6),LinearProgressIndicator(value:total>0?e.value/total:0,color:cyan),
         ])),
+        const Divider(),Text(tr('Monthly listening','Lyssning per månad','Slušanje po mjesecima'),style:const TextStyle(fontWeight:FontWeight.bold)),
+        for(final e in months)ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(e.key),trailing:Text(_durationLabel(e.value))),
         const Divider(),Text(tr('Daily listening','Daglig lyssning','Slušanje po danima'),style:const TextStyle(fontWeight:FontWeight.bold)),
         for(final e in days.take(365))ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(e.key),trailing:Text(_durationLabel(e.value))),
       ])));
