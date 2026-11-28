@@ -72,8 +72,6 @@ extension WaveDriveFeatures on _RadioHomeState {
               return;
             }
             final station=selected==null?null:jsonEncode(pool[selected]!.toJson());
-            final prefs=await SharedPreferences.getInstance();
-            if(station!=null)await prefs.setString('radio_alarm_station',station);
             final ok=await channel.invokeMethod<bool>('alarmSave',{'enabled':enabled,'hour':time.hour,'minute':time.minute,'days':days==0?127:days,'station':station});
             if(ctx.mounted){
               ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(ok==true?tr('Alarm saved','Alarm sparat','Alarm spremljen'):tr('Alarm not saved','Alarmet sparades inte','Alarm nije spremljen'))));
