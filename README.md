@@ -95,7 +95,7 @@ Radio alarm configuration · What's New – recent release history
 Example: *"Hey Google, play BBC Radio 1 on WaveDrive."*
 
 ### Song History & Listening Statistics
-- Local song history with broadcaster-provided track metadata, station name and timestamp.
+- Dedicated Song history tab in the bottom navigation, with broadcaster-provided track metadata, station name and timestamp.
 - Search recorded songs and open YouTube or Spotify searches.
 - Listening time by day, month and most listened stations.
 - Clear song history and statistics separately.
