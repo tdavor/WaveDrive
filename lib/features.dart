@@ -6,24 +6,28 @@ extension WaveDriveFeatures on _RadioHomeState {
     if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     final seen=prefs.getString('whats_new_seen');
     if(!manual&&seen==appVersion)return;
-    // Update this versioned list together with each release.
-    final changes=[
-      if(!playStoreBuild)tr('Automatic APK download and one Android update confirmation','Automatisk APK-hämtning och en Android-bekräftelse','Automatsko preuzimanje APK-a i jedna Android potvrda nadogradnje'),
-      if(playStoreBuild)tr('Updates managed by Google Play','Uppdateringar hanteras av Google Play','Nadogradnje putem Google Playa'),
-      if(!manual&&seen!='1.1.0'&&seen!=appVersion)...[
-      tr('Radio alarm with repeat days','Radioalarm med veckodagar','Radio alarm s danima ponavljanja'),
-      tr('Custom favorite groups','Egna favoritgrupper','Vlastite grupe favorita'),
-      tr('Equalizer with sound presets','Equalizer med ljudprofiler','Equalizer s profilima zvuka'),
-      tr('Home screen playback widget','Uppspelningswidget på startskärmen','Widget za reprodukciju na početnom zaslonu'),
-      tr('Improved voice station search','Förbättrad röstsökning efter stationer','Poboljšano glasovno traženje stanica'),
-      tr('Driving mode with large controls','Körläge med stora kontroller','Driving Mode s velikim kontrolama'),
-      ],
-    ];
+    final releases=latestReleaseNotes();
     await showDialog<void>(context:context,builder:(ctx)=>Theme(data:radioTheme,child:AlertDialog(
       title:Text(tr("What's new","Nyheter","Što je novo")+' • '+appVersion),
-      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        for(final change in changes)Padding(padding:const EdgeInsets.only(bottom:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.check_circle_outline,color:Color(0xff38bdf8),size:18),const SizedBox(width:8),Expanded(child:Text(change))])),
-      ])),
+      content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(tr('Changes in the last three versions','Ändringar i de tre senaste versionerna','Promjene u posljednje tri verzije'),style:const TextStyle(color:Colors.white70)),
+        for(final release in releases)...[
+          const SizedBox(height:14),
+          Text('v'+release.version,style:const TextStyle(color:Color(0xff38bdf8),fontSize:17,fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),
+          for(final change in release.changes)Padding(padding:const EdgeInsets.only(bottom:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.check_circle_outline,color:Color(0xff38bdf8),size:18),const SizedBox(width:8),Expanded(child:Text(change.localized(lang)))])),
+          if(release!=releases.last)const Divider(),
+        ],
+        if(releaseHistory.length>releases.length)
+          ExpansionTile(
+            tilePadding:EdgeInsets.zero,
+            title:Text(tr('Earlier changes','Tidigare ändringar','Ranije promjene')),
+            children:[for(final release in releaseHistory.skip(3))...[
+              Align(alignment:Alignment.centerLeft,child:Text('v'+release.version,style:const TextStyle(color:Color(0xff38bdf8),fontWeight:FontWeight.bold))),
+              for(final change in release.changes)ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(change.localized(lang))),
+            ]],
+          ),
+      ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:Text(tr('OK','OK','U redu')))],
     )));
     await prefs.setString('whats_new_seen',appVersion);
