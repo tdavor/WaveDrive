@@ -64,24 +64,24 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: WaveDrive-v1.0.11-Play-Bundle
+          name: WaveDrive-v1.1.0-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - name: Publish v1.0.11
+      - name: Publish v1.1.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.0.11 >/dev/null 2>&1; then
+          if gh release view v1.1.0 >/dev/null 2>&1; then
             echo "Release already exists"
           else
-            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.0.11-arm64.apk
-            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.0.11-arm32.apk
-            cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.0.11-x86_64.apk
-            gh release create v1.0.11 WaveDrive-v1.0.11-*.apk --target "$GITHUB_SHA" --title "WaveDrive" --latest --notes "Android Auto: native startup browse root, corrected engine restart callbacks and media session shortcut. Existing mobile UI, privacy policy and playback unchanged."
+            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.1.0-arm64.apk
+            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.1.0-arm32.apk
+            cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.1.0-x86_64.apk
+            gh release create v1.1.0 WaveDrive-v1.1.0-*.apk --target "$GITHUB_SHA" --title "WaveDrive" --latest --notes "Radio alarm, favorite groups, equalizer, home screen widget, voice station search, driving mode, and localized What’s New notification."
           fi
-          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.0.11.aab
-          if gh release view v1.0.11 --json assets --jq '.assets[].name' | grep -Fxq 'WaveDrive-v1.0.11.aab'; then
+          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.1.0.aab
+          if gh release view v1.1.0 --json assets --jq '.assets[].name' | grep -Fxq 'WaveDrive-v1.1.0.aab'; then
             echo "App Bundle already attached"
           else
-            gh release upload v1.0.11 WaveDrive-v1.0.11.aab
+            gh release upload v1.1.0 WaveDrive-v1.1.0.aab
           fi

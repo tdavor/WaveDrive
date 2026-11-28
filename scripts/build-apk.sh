@@ -27,12 +27,28 @@ res=Path('android/app/src/main/res')
 (res/'values').mkdir(parents=True,exist_ok=True)
 (res/'values'/'wavedrive_car_theme.xml').write_text('<resources><style name="WaveDriveCarTheme" parent="@android:style/Theme.Material.NoActionBar"><item name="android:colorAccent">#38BDF8</item></style></resources>')
 s=p.read_text().replace('</application>','<provider android:name=".StationArtworkProvider" android:authorities="${applicationId}.artwork" android:exported="true" android:grantUriPermissions="true"/></application>')
+s=s.replace('<application','<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application',1)
+s=s.replace('</application>','''<receiver android:name=".RadioAlarmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+<receiver android:name=".WaveDriveWidget" android:exported="false" android:label="WaveDrive"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/wavedrive_widget_info"/></receiver></application>''')
 p.write_text(s)
+(res/'layout').mkdir(parents=True,exist_ok=True)
+(res/'layout'/'wavedrive_widget.xml').write_text('''<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#101520" android:gravity="center_vertical" android:padding="10dp" android:orientation="horizontal">
+<ImageView android:id="@+id/widget_logo" android:layout_width="50dp" android:layout_height="50dp" android:src="@drawable/wavedrive_launch_logo" android:contentDescription="WaveDrive"/>
+<LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="8dp">
+<TextView android:id="@+id/widget_station" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textStyle="bold" android:singleLine="true" android:ellipsize="end" android:text="WaveDrive"/>
+<TextView android:id="@+id/widget_song" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#38BDF8" android:singleLine="true" android:ellipsize="end"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+<TextView android:id="@+id/widget_previous" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="|◀" android:textColor="#FFFFFF" android:textSize="21sp"/>
+<TextView android:id="@+id/widget_toggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="▶" android:textColor="#38BDF8" android:textSize="26sp"/>
+<TextView android:id="@+id/widget_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center" android:text="▶|" android:textColor="#FFFFFF" android:textSize="21sp"/>
+</LinearLayout></LinearLayout></LinearLayout>''')
+(res/'xml'/'wavedrive_widget_info.xml').write_text('<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="250dp" android:minHeight="75dp" android:initialLayout="@layout/wavedrive_widget" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>')
 from shutil import copyfile
 activity=Path('android/app/src/main/kotlin/com/wavedrive/wavedrive/MainActivity.kt')
 activity.parent.mkdir(parents=True,exist_ok=True)
 copyfile('android-support/MainActivity.kt',activity)
 copyfile('android-support/StationArtworkProvider.kt',activity.with_name('StationArtworkProvider.kt'))
+copyfile('android-support/RadioExtras.kt',activity.with_name('RadioExtras.kt'))
 g=Path('android/app/build.gradle.kts')
 gradle=g.read_text()
 debug='signingConfig = signingConfigs.getByName("debug")'
@@ -67,7 +83,50 @@ if 'setWakeMode(C.WAKE_MODE_NETWORK)' not in code:
     assert match, 'Cannot locate just_audio ExoPlayer initialization; check package version'
     code=code[:match.end()]+ '\n'+match.group(1)+'player.setWakeMode(C.WAKE_MODE_NETWORK);'+code[match.end():]
     source.write_text(code)
-print('Enabled ExoPlayer network wake mode')
+# Equalizer availability differs across devices/audio outputs. Never let an
+# unavailable effect prevent regular radio playback; use Android's 100 mB/dB.
+edits = [
+    ('''                AudioEffect audioEffect = decodeAudioEffect(rawAudioEffect, this.audioSessionId);
+                if ((Boolean)json.get("enabled")) {
+                    audioEffect.setEnabled(true);
+                }
+                audioEffects.add(audioEffect);
+                audioEffectsMap.put((String)json.get("type"), audioEffect);''',
+     '''                try {
+                    AudioEffect audioEffect = decodeAudioEffect(rawAudioEffect, this.audioSessionId);
+                    if ((Boolean)json.get("enabled")) {
+                        audioEffect.setEnabled(true);
+                    }
+                    audioEffects.add(audioEffect);
+                    audioEffectsMap.put((String)json.get("type"), audioEffect);
+                } catch (RuntimeException e) {
+                    if (!"AndroidEqualizer".equals(json.get("type"))) throw e;
+                    android.util.Log.w("WaveDrive", "Equalizer unavailable", e);
+                }'''),
+    ('audioEffectsMap.get(type).setEnabled(enabled);',
+     'if (audioEffectsMap.containsKey(type)) audioEffectsMap.get(type).setEnabled(enabled);'),
+    ('ArrayList<Object> rawBands = new ArrayList<>();\n        for (short i = 0; i < equalizer.getNumberOfBands(); i++) {',
+     '''ArrayList<Object> rawBands = new ArrayList<>();
+        if (equalizer == null) return mapOf("parameters", mapOf("minDecibels", -15.0, "maxDecibels", 15.0, "bands", rawBands));
+        for (short i = 0; i < equalizer.getNumberOfBands(); i++) {'''),
+    ('equalizer.getBandLevel(i) / 1000.0', 'equalizer.getBandLevel(i) / 100.0'),
+    ('equalizer.getBandLevelRange()[0] / 1000.0', 'equalizer.getBandLevelRange()[0] / 100.0'),
+    ('equalizer.getBandLevelRange()[1] / 1000.0', 'equalizer.getBandLevelRange()[1] / 100.0'),
+    ('((Equalizer)audioEffectsMap.get("AndroidEqualizer")).setBandLevel((short)bandIndex, (short)(Math.round(gain * 1000.0)));',
+     '''Equalizer eq = (Equalizer)audioEffectsMap.get("AndroidEqualizer");
+        if (eq != null && bandIndex < eq.getNumberOfBands()) {
+            int mB = (int)Math.round(gain * 100.0);
+            short[] range = eq.getBandLevelRange();
+            eq.setBandLevel((short)bandIndex, (short)Math.max(range[0], Math.min(range[1], mB)));
+        }''')
+]
+code=source.read_text()
+for old,new in edits:
+    if new not in code:
+        assert code.count(old)==1, 'Unexpected just_audio equalizer implementation: '+old[:60]
+        code=code.replace(old,new,1)
+source.write_text(code)
+print('Enabled ExoPlayer network wake mode and optional equalizer')
 PY
 python3 scripts/patch-car-startup.py
 flutter analyze --no-fatal-infos --no-fatal-warnings lib

@@ -9,7 +9,7 @@
 
 WaveDrive is an internet radio player. No account or registration is required. We do not operate a user account database, use an advertising SDK, or integrate analytics or crash-reporting services in the current release.
 
-**Information stored on your device.** Your favorites, recent stations, language and playback preferences, and cached station images are stored locally for app functionality. The app does not intentionally upload these lists or preferences to the developer. Android system backup may handle app data according to your device and Google account settings.
+**Information stored on your device.** Your favorites, recent stations, language and playback preferences, alarm schedules, favorite groups, equalizer settings, release-note acknowledgment, widget playback information, and cached station images are stored locally for app functionality. The app does not intentionally upload these lists or preferences to the developer. Android system backup may handle app data according to your device and Google account settings.
 
 **Network connections and recipients.** WaveDrive connects to the Radio Browser public directory to retrieve stations. Search terms, selected country or genre, IP address and technical request information can be received by that directory. Radio streams and station images are fetched directly from independent broadcasters and image hosts. Those providers can receive your IP address, requested stream or image, and technical connection information; they may log requests, infer approximate location from the IP address, or apply their own retention and privacy practices. WaveDrive does not control these providers, their broadcasts, or advertising embedded in broadcasts. These connections are used to deliver directory searches, audio and artwork. See [Radio Browser](https://www.radio-browser.info/) and the relevant broadcaster's privacy information. WaveDrive does not sell personal information or use it for developer-controlled advertising or profiling.
 
@@ -23,7 +23,7 @@ Updates to this policy will be published on this page. Contact the developer at 
 
 ## Svenska — Integritetspolicy
 
-WaveDrive är en internetradioapp utan krav på konto. Utvecklaren använder ingen egen användardatabas, annons-SDK eller integrerad analys- eller kraschrapporteringstjänst i denna version. Favoriter, senaste stationer, språk, uppspelningsinställningar och cachelagrade bilder sparas lokalt. Androids säkerhetskopiering kan hantera appdata enligt dina enhetsinställningar.
+WaveDrive är en internetradioapp utan krav på konto. Utvecklaren använder ingen egen användardatabas, annons-SDK eller integrerad analys- eller kraschrapporteringstjänst i denna version. Favoriter, senaste stationer, språk, uppspelningsinställningar, alarmscheman, favoritgrupper, equalizerinställningar, widgetinformation och cachelagrade bilder sparas lokalt. Androids säkerhetskopiering kan hantera appdata enligt dina enhetsinställningar.
 
 Sökningar skickas till den offentliga katalogen Radio Browser, som kan ta emot sökord, valt land eller genre, IP-adress och teknisk anslutningsinformation. Ljudströmmar och bilder hämtas direkt från oberoende radiostationer och bildvärdar. De kan ta emot och logga IP-adress, efterfrågat innehåll och tekniska uppgifter, samt härleda ungefärlig plats från IP-adressen. Deras egna integritetsregler och lagringstider gäller. Utvecklaren styr inte externa sändningar eller reklam i dem och säljer inte personuppgifter eller använder dem för egen reklamprofilering.
 
@@ -33,7 +33,7 @@ Katalogen använder HTTPS, men externa strömmar och bilder kan använda HTTP. L
 
 ## Hrvatski — Pravila privatnosti
 
-WaveDrive je aplikacija za internetski radio bez obvezne registracije. U ovoj verziji razvojni programer ne koristi vlastitu bazu korisničkih računa, oglasni SDK ni integrirane usluge analitike ili izvještavanja o rušenju aplikacije. Omiljene i nedavno slušane stanice, jezik, postavke reprodukcije i predmemorirane slike spremaju se lokalno. Androidova sigurnosna kopija može obrađivati podatke prema postavkama uređaja.
+WaveDrive je aplikacija za internetski radio bez obvezne registracije. U ovoj verziji razvojni programer ne koristi vlastitu bazu korisničkih računa, oglasni SDK ni integrirane usluge analitike ili izvještavanja o rušenju aplikacije. Omiljene i nedavno slušane stanice, jezik, postavke reprodukcije, alarmi, grupe favorita, postavke equalizera, informacije widgeta i predmemorirane slike spremaju se lokalno. Androidova sigurnosna kopija može obrađivati podatke prema postavkama uređaja.
 
 Upiti se šalju javnom katalogu Radio Browser, koji može primiti pojmove pretraživanja, odabranu državu ili žanr, IP adresu i tehničke podatke o vezi. Zvuk i slike dohvaćaju se izravno od neovisnih radijskih postaja i poslužitelja slika. Oni mogu primiti i bilježiti IP adresu, traženi sadržaj i tehničke podatke te iz IP adrese procijeniti približnu lokaciju. Primjenjuju se njihova pravila privatnosti i rokovi čuvanja podataka. WaveDrive ne kontrolira vanjski sadržaj ni oglase u programu postaja, ne prodaje osobne podatke i ne koristi ih za vlastito oglašavanje ili profiliranje.
 

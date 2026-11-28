@@ -1,0 +1,175 @@
+package com.wavedrive.wavedrive
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.support.v4.media.MediaBrowserCompat
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import android.widget.RemoteViews
+import org.json.JSONObject
+import java.util.Calendar
+
+object RadioCommands {
+    fun send(context: Context, command: String, station: String?, done: () -> Unit) {
+        val ctx = context.applicationContext
+        val handler = Handler(Looper.getMainLooper())
+        var browser: MediaBrowserCompat? = null
+        var finished = false
+        fun finish() {
+            if (finished) return
+            finished = true
+            handler.removeCallbacksAndMessages(null)
+            browser?.disconnect()
+            done()
+        }
+        browser = MediaBrowserCompat(ctx,
+            ComponentName(ctx.packageName, "com.ryanheise.audioservice.AudioService"),
+            object : MediaBrowserCompat.ConnectionCallback() {
+                override fun onConnected() {
+                    try {
+                        val controller = MediaControllerCompat(ctx, browser!!.sessionToken)
+                        val controls = controller.transportControls
+                        when (command) {
+                            "alarm" -> {
+                                val json = JSONObject(station ?: "{}")
+                                val extras = Bundle().apply { putString("alarmStation", station) }
+                                controls.playFromMediaId(json.getString("stationuuid"), extras)
+                            }
+                            "next" -> controls.skipToNext()
+                            "previous" -> controls.skipToPrevious()
+                            "toggle" -> if (controller.playbackState?.state == PlaybackStateCompat.STATE_PLAYING ||
+                                controller.playbackState?.state == PlaybackStateCompat.STATE_BUFFERING) controls.pause() else controls.play()
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.e("WaveDrive", "Media command failed", e)
+                    } finally {
+                        handler.postDelayed({ finish() }, 1000)
+                    }
+                }
+                override fun onConnectionFailed() = finish()
+                override fun onConnectionSuspended() = finish()
+            }, null)
+        handler.postDelayed({ finish() }, 8000)
+        try { browser?.connect() } catch (_: Exception) { finish() }
+    }
+}
+
+object RadioAlarm {
+    private fun prefs(c: Context) = c.getSharedPreferences("wavedrive_alarm", Context.MODE_PRIVATE)
+    private fun manager(c: Context) = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    fun allowed(c: Context) = Build.VERSION.SDK_INT < 31 || manager(c).canScheduleExactAlarms()
+    private fun pending(c: Context) = PendingIntent.getBroadcast(c, 71,
+        Intent(c, RadioAlarmReceiver::class.java).setAction("com.wavedrive.ALARM"),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    fun read(c: Context): Map<String, Any?> = mapOf(
+        "enabled" to prefs(c).getBoolean("enabled", false),
+        "hour" to prefs(c).getInt("hour", 7), "minute" to prefs(c).getInt("minute", 0),
+        "days" to prefs(c).getInt("days", 127), "station" to prefs(c).getString("station", null),
+        "allowed" to allowed(c))
+    fun save(c: Context, enabled: Boolean, hour: Int, minute: Int, days: Int, station: String?): Boolean {
+        require(hour in 0..23 && minute in 0..59 && days in 1..127)
+        if (enabled && (!allowed(c) || station.isNullOrEmpty())) return false
+        prefs(c).edit().putBoolean("enabled", enabled).putInt("hour", hour).putInt("minute", minute)
+            .putInt("days", days).putString("station", station).apply()
+        schedule(c)
+        return true
+    }
+    fun schedule(c: Context) {
+        manager(c).cancel(pending(c))
+        val p = prefs(c)
+        if (!p.getBoolean("enabled", false) || !allowed(c)) return
+        val now = System.currentTimeMillis()
+        val days = p.getInt("days", 127)
+        for (offset in 0..7) {
+            val date = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+                set(Calendar.HOUR_OF_DAY, p.getInt("hour", 7))
+                set(Calendar.MINUTE, p.getInt("minute", 0))
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val bit = (date.get(Calendar.DAY_OF_WEEK) + 5) % 7
+            if ((days and (1 shl bit)) == 0 || date.timeInMillis <= now) continue
+            val show = PendingIntent.getActivity(c, 72, Intent(c, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            try { manager(c).setAlarmClock(AlarmManager.AlarmClockInfo(date.timeInMillis, show), pending(c)) }
+            catch (e: SecurityException) { android.util.Log.w("WaveDrive", "Alarm permission revoked", e) }
+            return
+        }
+    }
+}
+
+class RadioAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != "com.wavedrive.ALARM") {
+            RadioAlarm.schedule(context)
+            return
+        }
+        val state = RadioAlarm.read(context)
+        RadioAlarm.schedule(context)
+        if (state["enabled"] != true) return
+        val result = goAsync()
+        RadioCommands.send(context, "alarm", state["station"] as? String) { result.finish() }
+    }
+}
+
+class WaveDriveWidget : AppWidgetProvider() {
+    companion object {
+        const val STATE = "com.wavedrive.WIDGET_STATE"
+        private fun prefs(c: Context) = c.getSharedPreferences("wavedrive_widget", Context.MODE_PRIVATE)
+        fun render(c: Context) {
+            val manager = AppWidgetManager.getInstance(c)
+            val ids = manager.getAppWidgetIds(ComponentName(c, WaveDriveWidget::class.java))
+            for (id in ids) {
+                val p = prefs(c)
+                val view = RemoteViews(c.packageName, R.layout.wavedrive_widget)
+                view.setTextViewText(R.id.widget_station, p.getString("station", "WaveDrive"))
+                view.setTextViewText(R.id.widget_song, p.getString("song", "Your road. Your radio."))
+                view.setTextViewText(R.id.widget_toggle, if (p.getBoolean("playing", false)) "Ⅱ" else "▶")
+                val image = p.getString("art", null)
+                val bitmap = try { image?.let { c.contentResolver.openInputStream(android.net.Uri.parse(it))?.use { stream -> android.graphics.BitmapFactory.decodeStream(stream) } } } catch (_: Exception) { null }
+                if (bitmap != null) view.setImageViewBitmap(R.id.widget_logo, bitmap)
+                else view.setImageViewResource(R.id.widget_logo, R.drawable.wavedrive_launch_logo)
+                val open = PendingIntent.getActivity(c, 80, Intent(c, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                view.setOnClickPendingIntent(R.id.widget_logo, open)
+                for ((index, command) in listOf("previous", "toggle", "next").withIndex()) {
+                    val click = PendingIntent.getBroadcast(c, 81 + index,
+                        Intent(c, WaveDriveWidget::class.java).setAction("com.wavedrive.WIDGET_" + command),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                    view.setOnClickPendingIntent(listOf(R.id.widget_previous, R.id.widget_toggle, R.id.widget_next)[index], click)
+                }
+                manager.updateAppWidget(id, view)
+            }
+        }
+    }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = render(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val action = intent.action ?: return
+        if (action == STATE) {
+            val edit = prefs(context).edit()
+            if (intent.hasExtra("station")) edit.putString("station", intent.getStringExtra("station"))
+            if (intent.hasExtra("song")) edit.putString("song", intent.getStringExtra("song"))
+            if (intent.hasExtra("art")) edit.putString("art", intent.getStringExtra("art"))
+            if (intent.hasExtra("playing")) edit.putBoolean("playing", intent.getBooleanExtra("playing", false))
+            edit.apply()
+            render(context)
+        } else if (action.startsWith("com.wavedrive.WIDGET_")) {
+            val command = action.substringAfter("com.wavedrive.WIDGET_")
+            if (command !in listOf("previous", "toggle", "next")) return
+            val result = goAsync()
+            RadioCommands.send(context, command, null) { result.finish() }
+        }
+    }
+}

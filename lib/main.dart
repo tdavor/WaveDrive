@@ -12,8 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audio_session/audio_session.dart';
 import 'radio_api.dart';
 
+part 'features.dart';
+
 late RadioHandler radio;
-const appVersion='1.0.11';
+const appVersion='1.1.0';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -69,6 +71,8 @@ class RadioHome extends StatefulWidget {
 class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   final api=RadioApi(), query=TextEditingController();
   List<Station> stations=[], favorites=[], recent=[];
+  Map<String,List<String>> favoriteGroups={};
+  String? selectedGroup;
   Station? current;
   String country='',lang='en',error='';
   int tab=0, request=0;
@@ -96,12 +100,14 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     List<Station> read(String key)=>(jsonDecode(p.getString(key)??'[]') as List).map((j)=>Station.fromJson(Map<String,dynamic>.from(j))).toList();
     if(!mounted)return;
     setState((){favorites=read('favorites');recent=read('recent');lang=p.getString('language')??'en';autoResume=p.getBool('auto_resume')??false;});
+    try{favoriteGroups=Map<String,dynamic>.from(jsonDecode(p.getString('favorite_groups')??'{}')).map((k,v)=>MapEntry(k,List<String>.from(v as List)));}catch(_){}
     _preferencesReady=true;
     await _phoneStartup();
   }
   static const _batteryChannel=MethodChannel('wavedrive/update');
   bool _batteryDialogOpen=false;
   Future<void> startupChecks() async {
+    await showWhatsNew();
     await checkUpdate();
     if(!mounted||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     await batterySetup();
@@ -137,6 +143,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     final p=await SharedPreferences.getInstance();
     await p.setString('favorites',jsonEncode(favorites.map((s)=>s.toJson()).toList()));
     radio.refreshChildren('favorites');
+    for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
     await p.setString('language',lang);
   }
   Future<void> search() async {
@@ -149,7 +156,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Future<void> play(Station s) async {
     setState((){current=s;error='';});
     try {
-      await radio.select(s,tab==1?favorites:tab==2?recent:stations);
+      await radio.select(s,tab==1?(selectedGroup==null?favorites:favorites.where((x)=>favoriteGroups[selectedGroup]?.contains(x.id)==true).toList()):tab==2?recent:stations);
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
@@ -265,6 +272,13 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
               final prefs=await SharedPreferences.getInstance();await prefs.setBool('auto_resume',value);
             },
           ),
+          ListTile(leading:const Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
+          ListTile(leading:const Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
+          ListTile(leading:const Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
+          ListTile(leading:const Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
+          ListTile(leading:const Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
+          ListTile(leading:const Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
+          ListTile(leading:const Icon(Icons.new_releases_outlined,color:cyan),title:Text(tr("What's new","Nyheter","Što je novo")),onTap:()=>showWhatsNew(manual:true)),
           const Divider(),
           Text(tr('General','Allmänt','Općenito'),style:const TextStyle(color:cyan,fontWeight:FontWeight.bold)),
           ListTile(leading:const Icon(Icons.language,color:cyan),title:Text(tr('Language','Språk','Jezik')),trailing:DropdownButton<String>(
@@ -345,7 +359,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     ))));
   }
   @override Widget build(BuildContext context){
-    final list=tab==1?favorites:tab==2?recent:stations;
+    final list=tab==1?(selectedGroup==null?favorites:favorites.where((s)=>favoriteGroups[selectedGroup]?.contains(s.id)==true).toList()):tab==2?recent:stations;
     final theme=radioTheme;
     return Theme(data:theme,child:Scaffold(
       appBar:AppBar(backgroundColor:const Color(0xff101520),title:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.asset(brandLogo,width:38,height:38,fit:BoxFit.contain)),const SizedBox(width:8),const Text('Wave',style:TextStyle(fontWeight:FontWeight.w800)),const Text('Drive',style:TextStyle(color:cyan,fontWeight:FontWeight.w800))]),actions:[IconButton(icon:const Icon(Icons.settings_outlined),tooltip:tr('Settings','Inställningar','Postavke'),onPressed:showSettings)]),
@@ -367,6 +381,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
             ]),
           ]))),
           SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,10),child:Text(tab==1?tr('Favorites','Favoriter','Omiljene'):tab==2?tr('Recently played','Senast spelade','Nedavno slušano'):(query.text.trim().isEmpty&&country.isEmpty?tr('Popular stations','Populära stationer','Popularne stanice'):tr('Radio stations','Radiostationer','Radio stanice')),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)))),
+          if(tab==1)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[Expanded(child:DropdownButton<String>(isExpanded:true,value:selectedGroup??'',items:[DropdownMenuItem(value:'',child:Text(tr('All favorites','Alla favoriter','Svi favoriti'))),for(final name in favoriteGroups.keys)DropdownMenuItem(value:name,child:Text(name,overflow:TextOverflow.ellipsis))],onChanged:(v)=>setState(()=>selectedGroup=v==null||v.isEmpty?null:v))),IconButton(onPressed:favoriteGroupsPage,icon:const Icon(Icons.create_new_folder_outlined),tooltip:tr('Manage groups','Hantera grupper','Uredi grupe'))]))),
           if(loading&&tab==0)const SliverToBoxAdapter(child:LinearProgressIndicator()),
           if(tab==0&&!loading&&error.isEmpty&&stations.isEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(tr('No stations found','Inga stationer hittades','Nema pronađenih stanica')))),
           if(error.isNotEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(error))),
