@@ -123,6 +123,7 @@ class RadioHandler extends BaseAudioHandler {
   final Uri? fallbackArt;
   late final CarArtwork artwork=CarArtwork(fallbackArt);
   RadioHandler({this.fallbackArt}){
+    unawaited(artwork.maintain().catchError((Object _){ }));
     player.playbackEventStream.listen((_)=>_broadcast(),onError:(Object e,StackTrace st){
       if(!_opening)_scheduleRetry(_generation,e.toString());
     });
