@@ -81,7 +81,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.3-x86_64.apk
           cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.3.aab
           if ! gh release view v1.2.3 >/dev/null 2>&1; then
-            gh release create v1.2.3 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Temporarily removes in-app voice search and app-specific voice control. Text search and standard playback controls remain available."
+            gh release create v1.2.3 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Temporarily removes in-app voice search and app-specific voice control. Tapping Home clears the search and country filter, returns to the top and reloads popular stations. Text search and standard playback controls remain available."
           fi
           gh release upload v1.2.3 WaveDrive-v1.2.3-*.apk WaveDrive-v1.2.3.aab --clobber
           gh release edit v1.2.3 --draft=false --latest
