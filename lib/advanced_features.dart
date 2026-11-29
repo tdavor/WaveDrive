@@ -4,15 +4,6 @@ extension AdvancedWaveFeatures on _RadioHomeState {
   void _notice(String message){
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
   }
-  Future<void> voiceSearch() async {
-    try{
-      final spoken=await _RadioHomeState._batteryChannel.invokeMethod<String>('speechSearch',{'language':lang});
-      if(!mounted||spoken==null||spoken.trim().isEmpty)return;
-      refreshHome((){tab=0;query.text=spoken.trim();});
-      await search();
-    }catch(_){_notice(tr('Speech recognition is unavailable on this device.','Taligenkänning är inte tillgänglig på enheten.','Prepoznavanje govora nije dostupno na ovom uređaju.'));}
-  }
-
   Future<void> _externalSongSearch(String title,bool youtube) async {
     final uri=youtube?Uri.https('www.youtube.com','/results',{'search_query':title}):Uri.https('open.spotify.com','/search/$title');
     try{if(await launchUrl(uri,mode:LaunchMode.externalApplication))return;}catch(_){}
