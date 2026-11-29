@@ -19,7 +19,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.2';
+const appVersion='1.2.3';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -85,12 +85,30 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Station? current;
   String country='',lang='en',error='';
   int tab=0, request=0;
+  int _homeReset=0;
   final _songHistoryQuery=TextEditingController();
   String _songHistoryFilter='';
   List<Map<String,dynamic>> _songHistoryRows=[];
   bool _songHistoryLoading=false;
   int _songHistoryRequest=0;
   void selectTab(int index){
+    if(index==0){
+      FocusManager.instance.primaryFocus?.unfocus();
+      // A Home tap always resets the search, even if Home is already selected.
+      query.clear();
+      setState((){
+        tab=0;
+        country='';
+        stations=[];
+        error='';
+        loading=true;
+        _homeReset++;
+      });
+      // search() synchronously cancels the previous request and advances its
+      // request ID before awaiting the unfiltered worldwide popular stations.
+      unawaited(search());
+      return;
+    }
     setState(()=>tab=index);
     if(index==3)unawaited(loadSongHistory());
   }
@@ -338,7 +356,6 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           ListTile(leading:Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
           ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
           ListTile(leading:Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
-          ListTile(leading:Icon(Icons.mic_none,color:cyan),title:Text(tr('Voice control','Röststyrning','Glasovno upravljanje')),subtitle:Text(tr('Try: Hey Google, play BBC Radio 1 on WaveDrive.','Prova: Hey Google, spela Sveriges Radio P4 på WaveDrive.','Pokušaj: Hey Google, play HRT Radio 1 on WaveDrive.'))),
           ListTile(leading:Icon(Icons.bar_chart,color:cyan),title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),onTap:listeningStatisticsPage),
           ListTile(leading:Icon(Icons.add_circle_outline,color:cyan),title:Text(tr('Custom stations','Egna stationer','Vlastite stanice')),onTap:customStationsPage),
           ListTile(leading:Icon(Icons.bluetooth_audio,color:cyan),title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),onTap:bluetoothPage),
@@ -431,11 +448,11 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     return Theme(data:theme,child:Scaffold(
       appBar:AppBar(backgroundColor:background,title:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.asset(brandLogo,width:38,height:38,fit:BoxFit.contain)),const SizedBox(width:8),const Text('Wave',style:TextStyle(fontWeight:FontWeight.w800)),Text('Drive',style:TextStyle(color:cyan,fontWeight:FontWeight.w800))]),actions:[IconButton(icon:const Icon(Icons.settings_outlined),tooltip:tr('Settings','Inställningar','Postavke'),onPressed:showSettings)]),
       body:SafeArea(child:Column(children:[
-        Expanded(child:tab==3?songHistoryBody():CustomScrollView(slivers:[
+        Expanded(child:tab==3?songHistoryBody():CustomScrollView(key:ValueKey(_homeReset),slivers:[
           if(tab==0) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('Your road. Your radio.',style:TextStyle(color:mutedStrong)),
             const SizedBox(height:18),
-            TextField(controller:query,textInputAction:TextInputAction.search,onSubmitted:(_)=>search(),decoration:InputDecoration(filled:true,fillColor:panel,prefixIcon:const Icon(Icons.search),hintText:tr('Search radio stations...','Sök radiostationer...','Traži radio stanice...'),suffixIcon:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(onPressed:voiceSearch,icon:Icon(Icons.mic_none,color:cyan),tooltip:tr('Voice search','Röstsökning','Glasovno traženje')),IconButton(onPressed:search,icon:const Icon(Icons.arrow_forward))]),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
+            TextField(controller:query,textInputAction:TextInputAction.search,onSubmitted:(_)=>search(),decoration:InputDecoration(filled:true,fillColor:panel,prefixIcon:const Icon(Icons.search),hintText:tr('Search radio stations...','Sök radiostationer...','Traži radio stanice...'),suffixIcon:IconButton(onPressed:search,icon:const Icon(Icons.arrow_forward)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
             const SizedBox(height:8),
             Row(children:[
               Icon(Icons.public,color:muted,size:18),

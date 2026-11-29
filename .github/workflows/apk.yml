@@ -65,23 +65,23 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: WaveDrive-v1.2.2-Play-Bundle
+          name: WaveDrive-v1.2.3-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - name: Publish v1.2.2
+      - name: Publish v1.2.3
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.2.2 --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
+          if gh release view v1.2.3 --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
             echo "Release already published"
             exit 0
           fi
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.2-arm64.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.2-arm32.apk
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.2-x86_64.apk
-          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.2.aab
-          if ! gh release view v1.2.2 >/dev/null 2>&1; then
-            gh release create v1.2.2 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Song history moved from Settings to the bottom navigation. All other features remain unchanged."
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.3-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.3-arm32.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.3-x86_64.apk
+          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.3.aab
+          if ! gh release view v1.2.3 >/dev/null 2>&1; then
+            gh release create v1.2.3 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Temporarily removes in-app voice search and app-specific voice control. Tapping Home clears the search and country filter, returns to the top and reloads popular stations. Text search and standard playback controls remain available."
           fi
-          gh release upload v1.2.2 WaveDrive-v1.2.2-*.apk WaveDrive-v1.2.2.aab --clobber
-          gh release edit v1.2.2 --draft=false --latest
+          gh release upload v1.2.3 WaveDrive-v1.2.3-*.apk WaveDrive-v1.2.3.aab --clobber
+          gh release edit v1.2.3 --draft=false --latest
