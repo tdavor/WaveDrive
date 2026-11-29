@@ -45,7 +45,6 @@ Radio alarm configuration · What's New – recent release history
 - Display station artwork and currently playing songs.
 - Playback controls directly on the car's infotainment screen.
 - Steering wheel media controls.
-- Voice-controlled radio station search through Google's voice assistant, subject to assistant and device support.
 
 ### Favorites & Personalization
 - Save unlimited favorite radio stations.
@@ -86,14 +85,6 @@ Radio alarm configuration · What's New – recent release history
 - Large station artwork and song information.
 - Designed for easy operation while parked and for devices without Android Auto.
 
-### Voice Search
-- Search and play radio stations using voice commands.
-- Prioritized search through favorites and recently played stations.
-- Worldwide station discovery through Radio Browser.
-- Integration with Google's voice assistant.
-
-Example: *"Hey Google, play BBC Radio 1 on WaveDrive."*
-
 ### Song History & Listening Statistics
 - Dedicated Song history tab in the bottom navigation, with broadcaster-provided track metadata, station name and timestamp.
 - Search recorded songs and open YouTube or Spotify searches.
@@ -110,7 +101,6 @@ Example: *"Hey Google, play BBC Radio 1 on WaveDrive."*
 - Requires nearby devices permission on recent Android versions; background launch depends on Android and device restrictions.
 
 ### Personalization
-- Microphone button for voice search using the device's speech recognizer.
 - Choose the accent color, original dark, AMOLED black, light or system theme.
 - Original appearance remains the default.
 
