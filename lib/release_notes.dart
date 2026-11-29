@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.3',[
+    ReleaseChange('Removed in-app voice search and app-specific voice control for now. Text search and standard Android Auto playback controls remain available.','Röstsökning i appen och appspecifik röststyrning har tagits bort tills vidare. Textsökning och vanliga uppspelningskontroller i Android Auto finns kvar.','Glasovno pretraživanje i glasovno upravljanje specifično za aplikaciju privremeno su uklonjeni. Tekstualna pretraga i standardne kontrole reprodukcije u Android Autu ostaju dostupni.'),
+  ]),
   ReleaseNotes('1.2.2',[
     ReleaseChange('Song history moved from Settings to the bottom navigation, alongside Home, Favorites and Recent.','Låthistoriken har flyttats från Inställningar till den nedre navigeringen, bredvid Hem, Favoriter och Senaste.','Povijest pjesama premještena je iz Postavki u donji izbornik, uz Početnu, Omiljene i Nedavno.'),
   ]),
