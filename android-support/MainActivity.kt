@@ -25,9 +25,7 @@ class MainActivity : AudioServiceActivity() {
         source == "com.android.vending"
     } catch (_: Exception) { false }
     private val updatePermissionRequest = 9051
-    private val speechRequest = 9052
     private val bluetoothRequest = 9053
-    private var speechResult: MethodChannel.Result? = null
     private var bluetoothResult: MethodChannel.Result? = null
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -60,12 +58,6 @@ class MainActivity : AudioServiceActivity() {
     @Deprecated("Android permission settings return through the activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == speechRequest) {
-            val result = speechResult
-            speechResult = null
-            result?.success(if (resultCode == RESULT_OK) data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null)
-            return
-        }
         if (requestCode == updatePermissionRequest && Build.VERSION.SDK_INT >= 26 &&
             packageManager.canRequestPackageInstalls()) {
             try {
@@ -95,28 +87,6 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "speechSearch" -> {
-                        if (speechResult != null) {
-                            result.error("BUSY", "Voice search already open", null)
-                        } else {
-                            try {
-                                val locale = when (call.argument<String>("language")) {
-                                    "sv" -> "sv-SE"
-                                    "hr" -> "hr-HR"
-                                    else -> "en-US"
-                                }
-                                val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, locale)
-                                    .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                                speechResult = result
-                                startActivityForResult(intent, speechRequest)
-                            } catch (e: Exception) {
-                                speechResult = null
-                                result.error("SPEECH", e.message, null)
-                            }
-                        }
-                    }
                     "bluetoothRead" -> result.success(WaveBluetooth.read(this))
                     "bluetoothPermission" -> {
                         if (WaveBluetooth.allowed(this)) result.success(true)
