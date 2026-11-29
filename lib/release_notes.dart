@@ -15,6 +15,7 @@ class ReleaseNotes {
 
 const releaseHistory = <ReleaseNotes>[
   ReleaseNotes('1.2.3',[
+    ReleaseChange('Tapping Home now clears the station search and country filter, returns to the top and reloads Popular stations without interrupting playback.','Ett tryck på Hem rensar stationssökningen och landsfiltret, återgår till toppen och visar Populära stationer utan att avbryta uppspelningen.','Pritisak na Početnu briše pretragu i odabir države, vraća prikaz na vrh i učitava Popularne stanice bez prekida reprodukcije.'),
     ReleaseChange('Removed in-app voice search and app-specific voice control for now. Text search and standard Android Auto playback controls remain available.','Röstsökning i appen och appspecifik röststyrning har tagits bort tills vidare. Textsökning och vanliga uppspelningskontroller i Android Auto finns kvar.','Glasovno pretraživanje i glasovno upravljanje specifično za aplikaciju privremeno su uklonjeni. Tekstualna pretraga i standardne kontrole reprodukcije u Android Autu ostaju dostupni.'),
   ]),
   ReleaseNotes('1.2.2',[
