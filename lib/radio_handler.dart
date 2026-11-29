@@ -146,7 +146,7 @@ class RadioHandler extends BaseAudioHandler {
     playbackState.add(PlaybackState(
       controls:[MediaControl.skipToPrevious,active?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,MediaControl.stop],
       androidCompactActionIndices:const [0,1,2],
-      systemActions:const {MediaAction.playFromMediaId,MediaAction.playFromSearch,MediaAction.playPause},
+      systemActions:const {MediaAction.playFromMediaId,MediaAction.playPause},
       errorMessage:_failure,
       processingState:processing,
       playing:active,updatePosition:player.position,bufferedPosition:player.bufferedPosition,speed:player.speed));
@@ -396,23 +396,6 @@ class RadioHandler extends BaseAudioHandler {
       }
       await equalizer.setEnabled(true).timeout(const Duration(seconds:2));
     }catch(e){print('WaveDrive equalizer unavailable: $e');}
-  }
-  @override Future<void> playFromSearch(String query,[Map<String,dynamic>? extras]) async {
-    final intent=++_intentSerial;
-    final q=query.trim().replaceAll(RegExp(r'\s+'),' ');
-    if(q.isEmpty){await play();return;}
-    final seen=<String>{};
-    final saved=[for(final s in [...await stored('custom_stations'),...await stored('favorites'),...await stored('recent')])if(seen.add(s.id))s];
-    if(intent!=_intentSerial)return;
-    final exact=saved.where((s)=>s.name.toLowerCase()==q.toLowerCase()).toList();
-    if(exact.isNotEmpty){await select(exact.first,saved);return;}
-    try{
-      final list=await api.search(q,'');
-      if(intent==_intentSerial&&list.isNotEmpty){
-        final best=list.firstWhere((s)=>s.name.toLowerCase()==q.toLowerCase(),orElse:()=>list.first);
-        await select(best,list);
-      }
-    }catch(e){print('WaveDrive voice search: $e');}
   }
   @override Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) async => _remember('search',await api.search(query,''));
 }
