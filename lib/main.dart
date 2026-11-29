@@ -85,12 +85,30 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Station? current;
   String country='',lang='en',error='';
   int tab=0, request=0;
+  int _homeReset=0;
   final _songHistoryQuery=TextEditingController();
   String _songHistoryFilter='';
   List<Map<String,dynamic>> _songHistoryRows=[];
   bool _songHistoryLoading=false;
   int _songHistoryRequest=0;
   void selectTab(int index){
+    if(index==0){
+      FocusManager.instance.primaryFocus?.unfocus();
+      // A Home tap always resets the search, even if Home is already selected.
+      query.clear();
+      setState((){
+        tab=0;
+        country='';
+        stations=[];
+        error='';
+        loading=true;
+        _homeReset++;
+      });
+      // search() synchronously cancels the previous request and advances its
+      // request ID before awaiting the unfiltered worldwide popular stations.
+      unawaited(search());
+      return;
+    }
     setState(()=>tab=index);
     if(index==3)unawaited(loadSongHistory());
   }
@@ -430,7 +448,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     return Theme(data:theme,child:Scaffold(
       appBar:AppBar(backgroundColor:background,title:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.asset(brandLogo,width:38,height:38,fit:BoxFit.contain)),const SizedBox(width:8),const Text('Wave',style:TextStyle(fontWeight:FontWeight.w800)),Text('Drive',style:TextStyle(color:cyan,fontWeight:FontWeight.w800))]),actions:[IconButton(icon:const Icon(Icons.settings_outlined),tooltip:tr('Settings','Inställningar','Postavke'),onPressed:showSettings)]),
       body:SafeArea(child:Column(children:[
-        Expanded(child:tab==3?songHistoryBody():CustomScrollView(slivers:[
+        Expanded(child:tab==3?songHistoryBody():CustomScrollView(key:ValueKey(_homeReset),slivers:[
           if(tab==0) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,4,16,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('Your road. Your radio.',style:TextStyle(color:mutedStrong)),
             const SizedBox(height:18),
