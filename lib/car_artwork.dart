@@ -13,7 +13,7 @@ class CarArtwork {
   final Uri? fallback;
   final _pending=<String,Future<bool>>{};
   final _failed=<String,DateTime>{};
-  final _jobs=<Future<void> Function()>[];
+  final _jobs=<({String key,Future<void> Function() run})>[];
   final _disk=SerialCommands();
   final _files=<String,FileStat>{};
   bool _indexed=false;
@@ -29,7 +29,7 @@ class CarArtwork {
     var hash=2166136261;
     for(final byte in utf8.encode(s.logo.trim())){hash=((hash^byte)*16777619)&0xffffffff;}
     final id=base64Url.encode(utf8.encode(s.id)).replaceAll('=','');
-    return id.isEmpty?'':'${id}_${hash.toRadixString(16)}';
+    return id.isEmpty?'':'${id}_${hash.toRadixString(16)}_v2';
   }
   Uri get logo=>Uri(scheme:'content',host:_authority,path:'/logo');
   Uri uri(Station s){
@@ -77,7 +77,11 @@ class CarArtwork {
     final failure=_failed[key];
     if(failure!=null&&DateTime.now().difference(failure)<const Duration(minutes:10))return Future.value(false);
     _failed.remove(key);
-    final existing=_pending[key];if(existing!=null)return existing;
+    final existing=_pending[key];
+    if(existing!=null){
+      if(priority){final i=_jobs.indexWhere((job)=>job.key==key);if(i>0)_jobs.insert(0,_jobs.removeAt(i));}
+      return existing;
+    }
     if(_jobs.length>=maxQueued)return Future.value(false);
     final completer=Completer<bool>();
     _pending[key]=completer.future;
@@ -94,14 +98,14 @@ class CarArtwork {
         completer.complete(changed);
       }
     }
-    if(priority){_jobs.insert(0,job);}else{_jobs.add(job);}
+    if(priority){_jobs.insert(0,(key:key,run:job));}else{_jobs.add((key:key,run:job));}
     _pump();
     return completer.future;
   }
   void _pump(){
     while(_running<6&&_jobs.isNotEmpty){
       final job=_jobs.removeAt(0);_running++;
-      unawaited(job().whenComplete((){_running--;_pump();}));
+      unawaited(job.run().whenComplete((){_running--;_pump();}));
     }
   }
   Future<bool> _download(Uri url,File file) async {
