@@ -42,7 +42,9 @@ class CarArtwork {
   }
   String? localPath(Station s){
     final file=_file(s);
-    return file!=null&&file.existsSync()?file.path:fallback?.toFilePath();
+    if(file!=null&&file.existsSync())return file.path;
+    final fallbackFile=fallback==null||fallback!.scheme!='file'?null:File.fromUri(fallback!);
+    return fallbackFile?.existsSync()==true?fallbackFile!.path:null;
   }
   Future<void> maintain()=>_disk.run(_prune);
   Future<void> _prune()async{
