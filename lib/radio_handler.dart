@@ -52,17 +52,18 @@ class RadioHandler extends BaseAudioHandler {
   final _commands=SerialCommands();
   final _recentWrites=SerialCommands();
   final _favoriteWrites=SerialCommands();
-  final favoritesChanged=BehaviorSubject<List<Station>? >.seeded(null);
+  final favoritesChanged=BehaviorSubject<List<Station>?>.seeded(null);
   List<Station> _favoriteCache=[];
   List<String> _presetIds=[];
   String _language='en';
   String? _activeGroup;
   bool _isFavorite=false;
-  bool _offline=false;
+  bool _offline=false,_hasPlayed=false;
+  Timer? _offlineProbe;
   Timer? _networkDebounce;
   String? _networkSignature;
   String _tr(String en,String sv,String hr)=>_language=='sv'?sv:_language=='hr'?hr:en;
-  Future<void> initializeCar()async{
+  Future<void> initializeCar()=>_favoriteWrites.run(()async{
     try{
       final p=await SharedPreferences.getInstance();await p.reload();
       _language=p.getString('language')??'en';
@@ -72,7 +73,7 @@ class RadioHandler extends BaseAudioHandler {
       _isFavorite=_favoriteCache.any((s)=>s.id==current?.id);
       _broadcast();
     }catch(_){}
-  }
+  });
   Future<void> setCarLanguage(String language)async{
     _language=language;
     _broadcast();
@@ -113,7 +114,8 @@ class RadioHandler extends BaseAudioHandler {
     if(_activeGroup=='favorites')_replaceActive(favorites);
     if(_activeGroup=='car_presets')_replaceActive(presetStations(_presetIds,favorites));
     if(_activeGroup?.startsWith('favgroup:')==true){
-      _replaceActive(_active.where((x)=>favorites.any((s)=>s.id==x.id)).toList());
+      final byId={for(final f in favorites)f.id:f};
+      _replaceActive([for(final s in _active)if(byId.containsKey(s.id))byId[s.id]!]);
     }
     _broadcast();
   });
@@ -132,6 +134,15 @@ class RadioHandler extends BaseAudioHandler {
     _active=[for(final s in list)if(s.valid&&seen.add(s.id))s].take(100).toList();
     queue.add(_active.map(item).toList());
   }
+  void _waitForNetwork(int generation){
+    if(!_valid(generation)||!_offline||_offlineProbe!=null)return;
+    _offlineProbe=Timer(const Duration(seconds:30),()async{
+      _offlineProbe=null;
+      if(!_valid(generation)||!_offline)return;
+      try{_networkChanged(await Connectivity().checkConnectivity());}catch(_){}
+      if(_valid(generation)&&_offline)_waitForNetwork(generation);
+    });
+  }
   void _networkChanged(List<ConnectivityResult> results){
     final signature=(results.map((r)=>r.name).toList()..sort()).join(',');
     if(signature==_networkSignature)return;
@@ -139,11 +150,13 @@ class RadioHandler extends BaseAudioHandler {
     _networkSignature=signature;
     _offline=results.isEmpty||results.every((r)=>r==ConnectivityResult.none);
     _networkDebounce?.cancel();
+    _offlineProbe?.cancel();_offlineProbe=null;
     if(!_wanted||_liveResume.interrupted)return;
     if(_offline){
       final generation=_newGeneration();
       _cancelTimers();_opening=false;_recovering=true;_failure=null;
       _broadcast();
+      _waitForNetwork(generation);
       unawaited(_commands.run(()async{
         if(_valid(generation)&&_offline)await _closeStream();
       }).catchError((Object _){}));
@@ -194,19 +207,19 @@ class RadioHandler extends BaseAudioHandler {
   Timer? _retry, _stall, _stable;
   static const _maxRetries=6;
   bool _valid(int generation)=>generation==_generation&&_wanted;
-  void _cancelTimers(){_networkDebounce?.cancel();_networkDebounce=null;_retry?.cancel();_retry=null;_stall?.cancel();_stall=null;_stable?.cancel();_stable=null;}
+  void _cancelTimers(){_offlineProbe?.cancel();_offlineProbe=null;_networkDebounce?.cancel();_networkDebounce=null;_retry?.cancel();_retry=null;_stall?.cancel();_stall=null;_stable?.cancel();_stable=null;}
   void _scheduleRetry(int generation,String reason){
     if(!_valid(generation)||_opening||_retry!=null)return;
-    if(_offline){_recovering=true;_broadcast();return;}
+    if(_offline){_recovering=true;_broadcast();_waitForNetwork(generation);return;}
     _stall?.cancel();_stall=null;_stable?.cancel();_stable=null;
-    if(_attempt>=_maxRetries){
+    if(_attempt>=_maxRetries&&!_hasPlayed){
       _wanted=false;_recovering=false;_failure='Stream unavailable: '+reason;
       listening.observe(null,null,false);
       unawaited(_commands.run(()async{if(generation!=_generation)return;try{await _closeStream();}finally{await _releaseFocus();}}).catchError((Object _){}));
       playbackState.add(playbackState.value.copyWith(processingState:AudioProcessingState.error,errorMessage:'Stream unavailable: '+reason,playing:false));
       return;
     }
-    final delay=[1,2,4,8,15,30][_attempt++];
+    final delay=_attempt>=_maxRetries?60:[1,2,4,8,15,30][_attempt++];
     _recovering=true;
     print('WaveDrive: reconnect $_attempt/$_maxRetries in ${delay}s: $reason');
     _broadcast();
@@ -232,6 +245,7 @@ class RadioHandler extends BaseAudioHandler {
       _stall?.cancel();_stall=null;
     }
     if(state.playing&&state.processingState==ProcessingState.ready){
+      _hasPlayed=true;
       _stable??=Timer(const Duration(seconds:60),(){_stable=null;if(_valid(generation))_attempt=0;});
     }else{_stable?.cancel();_stable=null;}
   }
@@ -255,7 +269,7 @@ class RadioHandler extends BaseAudioHandler {
     session.interruptionEventStream.listen(_onInterruption);
     final connectivity=Connectivity();
     connectivity.onConnectivityChanged.listen(_networkChanged,onError:(Object _){});
-    unawaited(connectivity.checkConnectivity().then(_networkChanged).catchError((Object _){}));
+    unawaited(connectivity.checkConnectivity().then((results){if(_networkSignature==null)_networkChanged(results);}).catchError((Object _){}));
     session.becomingNoisyEventStream.listen((_){unawaited(pause());});
     unawaited(artwork.maintain().catchError((Object _){ }));
     player.playbackEventStream.listen((_)=>_broadcast(),onError:(Object e,StackTrace st){
@@ -394,11 +408,13 @@ class RadioHandler extends BaseAudioHandler {
         _browseFetched[parentMediaId]=DateTime.now();return _remember(parentMediaId,list);
       }
       return [];
-    }catch(_){return (_browseLists[parentMediaId]??[]).map(item).toList();}
+    }catch(_){return (_browseLists[parentMediaId]??[]).map((s)=>_browseItem(s,parentMediaId)).toList();}
   }
   @override Future<MediaItem?> getMediaItem(String mediaId) async {
     final scoped=CarStationId.parse(mediaId);
     if(scoped!=null){
+      final cached=_browseLists[scoped.group];
+      if(cached!=null){for(final s in cached){if(s.id==scoped.id)return _browseItem(s,scoped.group);}}
       final list=await getChildren(scoped.group);
       for(final m in list){if(m.id==mediaId)return m;}
       return null;
@@ -420,7 +436,10 @@ class RadioHandler extends BaseAudioHandler {
     }
     final scoped=CarStationId.parse(mediaId);
     if(scoped!=null){
-      final entries=await getChildren(scoped.group);
+      final cachedList=_browseLists[scoped.group];
+      // Directory browse selections should retain the exact visible snapshot.
+      // Local lists must be re-read after favorite or preset changes.
+      final entries=cachedList!=null&&(scoped.group=='popular'||scoped.group.startsWith('country:')||scoped.group.startsWith('genre:')||scoped.group=='search')?cachedList.map((s)=>_browseItem(s,scoped.group)).toList():await getChildren(scoped.group);
       if(intent!=_intentSerial)return;
       final list=entries.where((m)=>m.playable==true).map(station).toList();
       for(final s in list){if(s.id==scoped.id){await select(s,list,group:scoped.group);return;}}
@@ -435,8 +454,9 @@ class RadioHandler extends BaseAudioHandler {
     }
     final cached=_browseStations[mediaId];
     if(cached!=null){
-      final list=_browseLists.values.firstWhere((list)=>list.any((s)=>s.id==mediaId),orElse:()=>[cached]);
-      await select(cached,list);return;
+      final group=_browseLists.keys.firstWhere((key)=>_browseLists[key]!.any((s)=>s.id==mediaId),orElse:()=> '');
+      final list=_browseLists[group]??[cached];
+      await select(cached,list,group:group.isEmpty?null:group);return;
     }
     for(final key in ['favorites','recent','popular']){
       final list=await getChildren(key);
@@ -453,8 +473,9 @@ class RadioHandler extends BaseAudioHandler {
     ++_intentSerial;
     final generation=_newGeneration();
     _cancelTimers();_wanted=true;_keepPausedSession=true;_attempt=0;_failure=null;_recovering=false;_opening=true;
+    if(current?.id!=s.id||current?.url!=s.url)_hasPlayed=false;
     _activeGroup=group;
-    _replaceActive(list.any((entry)=>entry.id==s.id)?list:[s,...list]);
+    _replaceActive(list.take(100).any((entry)=>entry.id==s.id)?list:[s,...list]);
     _isFavorite=_favoriteCache.any((entry)=>entry.id==s.id);
     listening.observe(null,null,false);
     listening.newStation(s.id);
@@ -484,13 +505,13 @@ class RadioHandler extends BaseAudioHandler {
   Future<void> _connect(Station s,int generation)=>_commands.run(()=>_connectLocked(s,generation));
   Future<void> _connectLocked(Station s,int generation) async {
     if(!_valid(generation))return;
-    if(_offline){_opening=false;_recovering=true;_broadcast();return;}
     _opening=true;_recovering=true;_broadcast();
     final cancellation=Completer<void>();
     _loadCancellation=cancellation;
     try{
       await _closeStream();
       if(!_valid(generation))return;
+      if(_offline){_opening=false;_recovering=true;_broadcast();_waitForNetwork(generation);return;}
       if(!_focusHeld){
         final granted=await session.setActive(true);
         _focusHeld=granted;
