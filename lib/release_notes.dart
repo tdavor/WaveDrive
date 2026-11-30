@@ -14,6 +14,10 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.4',[
+    ReleaseChange('Smart Live Resume: after a pause or temporary audio-focus interruption, the radio reconnects to the current live stream instead of replaying old buffered audio.','Smart Live Resume: efter paus eller tillfälligt avbrott i ljudfokus ansluter radion på nytt till den aktuella liveströmmen i stället för att spela gammalt buffrat ljud.','Smart Live Resume: nakon pauze ili privremenog gubitka audio fokusa radio se ponovno spaja na aktualni prijenos uživo umjesto reprodukcije starog buffera.'),
+    ReleaseChange('Automatic resume is cancelled by manual stop or pause; short duckable navigation prompts do not reconnect the stream.','Automatisk återupptagning avbryts vid manuellt stopp eller paus; korta navigeringsmeddelanden med sänkt volym kräver ingen ny anslutning.','Ručno zaustavljanje ili pauza poništava automatski nastavak; kratke navigacijske upute koje samo stišavaju zvuk ne uspostavljaju novu vezu.'),
+  ]),
   ReleaseNotes('1.2.3',[
     ReleaseChange('Tapping Home now clears the station search and country filter, returns to the top and reloads Popular stations without interrupting playback.','Ett tryck på Hem rensar stationssökningen och landsfiltret, återgår till toppen och visar Populära stationer utan att avbryta uppspelningen.','Pritisak na Početnu briše pretragu i odabir države, vraća prikaz na vrh i učitava Popularne stanice bez prekida reprodukcije.'),
     ReleaseChange('Removed in-app voice search and app-specific voice control for now. Text search and standard Android Auto playback controls remain available.','Röstsökning i appen och appspecifik röststyrning har tagits bort tills vidare. Textsökning och vanliga uppspelningskontroller i Android Auto finns kvar.','Glasovno pretraživanje i glasovno upravljanje specifično za aplikaciju privremeno su uklonjeni. Tekstualna pretraga i standardne kontrole reprodukcije u Android Autu ostaju dostupni.'),

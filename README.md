@@ -36,6 +36,7 @@ Radio alarm configuration · What's New – recent release history
 - Display station logos with the WaveDrive logo as a fallback.
 - Real-time song and artist information when provided by the broadcaster.
 - Automatic reconnection when a stream is interrupted.
+- Smart Live Resume: discard buffered audio on pause or temporary audio-focus loss and reconnect to the live stream when playback resumes.
 - Background audio playback with the phone screen turned off.
 
 ### Android Auto

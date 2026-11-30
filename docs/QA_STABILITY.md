@@ -54,3 +54,20 @@ adb shell dumpsys battery | grep -E 'level:|temperature:|charge counter:'
 ```
 
 Record snapshots locally and repeat for 1.2.1. Battery level and charge counter describe the whole device, not WaveDrive alone; keep other activity and charging conditions matched. Android Settings > Battery > Battery usage can supplement this with app-attributed estimates. These commands do not reset battery stats or alter preferences. Do not publish complete dumpsys output containing unrelated device information.
+
+## Smart Live Resume (1.2.4)
+
+| Scenario | Expected result |
+|---|---|
+| Incoming call lasting 10 minutes | Stream closes during temporary audio-focus loss; reconnect to current broadcaster stream when focus returns, not old buffered audio |
+| Manual pause for 10 minutes | Press Play to open a fresh stream; no automatic restart |
+| Stop or sleep timer while a call is in progress | No playback when audio focus returns |
+| Radio already paused when a call arrives | No unexpected playback after the call |
+| Duplicate transient loss, then focus gain | At most one automatic resume |
+| Navigation prompt requesting ducking | Volume temporarily reduced; no reconnect |
+| Permanent focus loss to another media app | No automatic resume |
+| Headset unplugged / noisy audio route | Close stream; no unexpected resume |
+| New station selected during transient loss | Do not play while audio focus is interrupted; reconnect to selected station after focus returns |
+| Phone locked or Android Auto connected during call | Media session remains available for focus gain; verify on device |
+
+Unit tests cover resume-intent policy, not the Android telephony or audio-focus implementation. Verify real calls and navigation on a physical Android device; actual live delay also depends on the station's stream format and server.
