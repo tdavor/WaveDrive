@@ -12,6 +12,7 @@ import 'car_artwork.dart';
 import 'serial_commands.dart';
 import 'live_resume_policy.dart';
 import 'car_media.dart';
+import 'playback_audio.dart';
 
 class RadioHandler extends BaseAudioHandler {
   final _children=<String,BehaviorSubject<Map<String,dynamic>>>{};
@@ -41,7 +42,7 @@ class RadioHandler extends BaseAudioHandler {
     refreshChildren('favorites');refreshChildren('recent');
   }
   final equalizer=AndroidEqualizer();
-  late final player=AudioPlayer(handleInterruptions:false,handleAudioSessionActivation:false,audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
+  late final player=AudioPlayer(handleInterruptions:false,handleAudioSessionActivation:false,androidApplyAudioAttributes:false,audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
   final api=RadioApi();
   final listening=ListeningStore();
   void _recordListening()=>listening.observe(current,nowPlaying.value,_wanted&&!_opening&&!_recovering&&_failure==null&&player.playing&&player.processingState==ProcessingState.ready);
@@ -181,6 +182,8 @@ class RadioHandler extends BaseAudioHandler {
   final AudioSession session;
   final _liveResume=LiveResumePolicy();
   bool _focusHeld=false,_keepPausedSession=false;
+  bool _alarmPlayback=false;
+  bool? _configuredAlarm;
   double? _volumeBeforeDuck;
   int _newGeneration(){
     final pending=_loadCancellation;
@@ -217,9 +220,9 @@ class RadioHandler extends BaseAudioHandler {
     if(_offline){_recovering=true;_broadcast();_waitForNetwork(generation);return;}
     _stall?.cancel();_stall=null;_stable?.cancel();_stable=null;
     if(_attempt>=_maxRetries&&!_hasPlayed){
-      _wanted=false;_recovering=false;_failure='Stream unavailable: '+reason;
+      _wanted=false;_alarmPlayback=false;_recovering=false;_failure='Stream unavailable: '+reason;
       listening.observe(null,null,false);
-      unawaited(_commands.run(()async{if(generation!=_generation)return;try{await _closeStream();}finally{await _releaseFocus();}}).catchError((Object _){}));
+      unawaited(_commands.run(()async{if(generation!=_generation)return;try{await _closeStream();}finally{await _releaseFocus();if(generation==_generation)await _restoreMediaAudio();}}).catchError((Object _){}));
       playbackState.add(playbackState.value.copyWith(processingState:AudioProcessingState.error,errorMessage:'Stream unavailable: '+reason,playing:false));
       return;
     }
@@ -286,6 +289,20 @@ class RadioHandler extends BaseAudioHandler {
   Future<void> _releaseFocus() async {
     _focusHeld=false;
     try{await session.setActive(false);}catch(_){}
+  }
+  // This runs only inside the serialized playback command queue, after the
+  // old stream stops. Focus and actual player attributes must agree.
+  Future<void> _configurePlaybackAudio(bool alarm) async {
+    if(_configuredAlarm==alarm)return;
+    _configuredAlarm=null;
+    if(_focusHeld)await _releaseFocus();
+    final config=radioAudioConfiguration(alarm:alarm);
+    await session.configure(config);
+    await player.setAndroidAudioAttributes(config.androidAudioAttributes!);
+    _configuredAlarm=alarm;
+  }
+  Future<void> _restoreMediaAudio() async {
+    try{await _configurePlaybackAudio(false);}catch(e){print('WaveDrive: media audio configuration failed');}
   }
   Future<void> _closeStream() async {
     await _icySub?.cancel();_icySub=null;
@@ -436,7 +453,7 @@ class RadioHandler extends BaseAudioHandler {
     final alarm=extras?['alarmStation'];
     if(alarm!=null){
       final s=alarm is String?Station.decodeOne(alarm):null;
-      if(s!=null&&s.id==mediaId&&intent==_intentSerial)await select(s,[s]);
+      if(s!=null&&s.id==mediaId&&intent==_intentSerial)await select(s,[s],alarm:true);
       return;
     }
     final scoped=CarStationId.parse(mediaId);
@@ -473,8 +490,9 @@ class RadioHandler extends BaseAudioHandler {
     if(CarStationId.parse(mediaItem.id)!=null){await playFromMediaId(mediaItem.id);return;}
     await select(station(mediaItem),[station(mediaItem)]);
   }
-  Future<void> select(Station s,List<Station> list,{String? group}) async {
+  Future<void> select(Station s,List<Station> list,{String? group,bool alarm=false}) async {
     if(!s.valid)return;
+    _alarmPlayback=alarm;
     ++_intentSerial;
     final generation=_newGeneration();
     _cancelTimers();_wanted=true;_keepPausedSession=true;_attempt=0;_failure=null;_recovering=false;_opening=true;
@@ -517,13 +535,16 @@ class RadioHandler extends BaseAudioHandler {
       await _closeStream();
       if(!_valid(generation))return;
       if(_offline){_opening=false;_recovering=true;_broadcast();_waitForNetwork(generation);return;}
+      await _configurePlaybackAudio(_alarmPlayback);
+      if(!_valid(generation))return;
       if(!_focusHeld){
         final granted=await session.setActive(true);
         _focusHeld=granted;
         if(!_valid(generation))return;
         if(!granted){
-          _wanted=false;_opening=false;_recovering=false;_keepPausedSession=true;
-          _broadcast();return;
+          _wanted=false;_alarmPlayback=false;_opening=false;_recovering=false;_keepPausedSession=true;
+          await _restoreMediaAudio();
+          if(generation==_generation)_broadcast();return;
         }
       }
       final loaded=await Future.any<bool>([
@@ -581,6 +602,7 @@ class RadioHandler extends BaseAudioHandler {
     await _connect(s,generation);
   }
   Future<void> _pauseLive({required bool retainFocus}) async {
+    if(!retainFocus)_alarmPlayback=false;
     ++_intentSerial;final generation=_newGeneration();
     _wanted=false;_keepPausedSession=true;_cancelTimers();_recovering=false;_opening=false;_failure=null;
     _setDucked(false);
@@ -588,7 +610,10 @@ class RadioHandler extends BaseAudioHandler {
     await _commands.run(()async{
       if(generation!=_generation)return;
       try{await _closeStream();}finally{
-        if(!retainFocus&&generation==_generation)await _releaseFocus();
+        if(!retainFocus&&generation==_generation){
+          await _releaseFocus();
+          if(generation==_generation)await _restoreMediaAudio();
+        }
         if(generation==_generation)_broadcast();
       }
     });
@@ -598,6 +623,7 @@ class RadioHandler extends BaseAudioHandler {
     await _pauseLive(retainFocus:false);
   }
   @override Future<void> stop() async {
+    _alarmPlayback=false;
     _liveResume.cancel();
     ++_intentSerial;final generation=_newGeneration();
     setSleepTimer(null);
@@ -609,6 +635,7 @@ class RadioHandler extends BaseAudioHandler {
       try{await _closeStream();}finally{
         if(generation==_generation){
           await _releaseFocus();
+          if(generation==_generation)await _restoreMediaAudio();
           if(generation==_generation)await super.stop();
         }
       }
