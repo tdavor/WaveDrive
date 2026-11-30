@@ -40,6 +40,10 @@ Radio alarm configuration · What's New – recent release history
 - Background audio playback with the phone screen turned off.
 
 ### Android Auto
+- Car presets: select and reorder up to ten favorites in Settings.
+- Add or remove the current favorite through supported car player actions.
+- Browse-folder-aware station queue, including presets and favorite groups; select a queue item or use steering-wheel skip.
+- Network-aware live reconnect during outages, prioritized now-playing logos and track/artist metadata when provided.
 - Dedicated Android Auto media integration.
 - Browse favorites, recently played stations, popular stations, countries, and music genres.
 - Access custom favorite groups.
