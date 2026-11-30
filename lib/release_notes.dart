@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.6',[
+    ReleaseChange('Radio alarms use the Android alarm volume in Silent and Vibrate modes. Normal radio playback uses media volume. Do Not Disturb still respects system alarm permissions.','Radioalarm använder Androids alarmvolym i tyst läge och vibrationsläge. Vanlig radio använder medievolym. Stör ej följer systemets inställningar för alarm.','Radio alarm koristi Androidovu glasnoću alarma u tihom načinu rada i načinu vibracije. Obični radio koristi glasnoću medija. Način Ne ometaj poštuje sistemske postavke alarma.'),
+  ]),
   ReleaseNotes('1.2.5',[
     ReleaseChange('Android Auto cold-start improvements: initialize the shared engine and media service without waiting for artwork writes.','Förbättrad kallstart i Android Auto: medietjänsten startar utan att vänta på bildskrivning.','Poboljšano pokretanje Android Auta bez čekanja na zapisivanje slika.'),
     ReleaseChange('Car presets: choose and arrange up to ten favorite stations for the car.','Bilfavoriter: välj och ordna upp till tio favoritstationer för bilen.','Auto stanice: odaberi i poredaj do deset omiljenih stanica za automobil.'),
