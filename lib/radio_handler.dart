@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:rxdart/rxdart.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
 import 'listening_store.dart';
 import 'car_artwork.dart';
 import 'serial_commands.dart';
+import 'live_resume_policy.dart';
 
 class RadioHandler extends BaseAudioHandler {
   final _children=<String,BehaviorSubject<Map<String,dynamic>>>{};
@@ -37,7 +39,7 @@ class RadioHandler extends BaseAudioHandler {
     refreshChildren('favorites');refreshChildren('recent');
   }
   final equalizer=AndroidEqualizer();
-  late final player=AudioPlayer(audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
+  late final player=AudioPlayer(handleInterruptions:false,handleAudioSessionActivation:false,audioPipeline:AudioPipeline(androidAudioEffects:[equalizer]),audioLoadConfiguration:const AudioLoadConfiguration(androidLoadControl:AndroidLoadControl(minBufferDuration:Duration(seconds:30),maxBufferDuration:Duration(seconds:60),bufferForPlaybackDuration:Duration(seconds:2),bufferForPlaybackAfterRebufferDuration:Duration(seconds:4))));
   final api=RadioApi();
   final listening=ListeningStore();
   void _recordListening()=>listening.observe(current,nowPlaying.value,_wanted&&!_opening&&!_recovering&&_failure==null&&player.playing&&player.processingState==ProcessingState.ready);
@@ -49,7 +51,10 @@ class RadioHandler extends BaseAudioHandler {
   final _recentWrites=SerialCommands();
   int _intentSerial=0;
   Completer<void>? _loadCancellation;
-  String? _loadedId,_loadedUrl;
+  final AudioSession session;
+  final _liveResume=LiveResumePolicy();
+  bool _focusHeld=false,_keepPausedSession=false;
+  double? _volumeBeforeDuck;
   int _newGeneration(){
     final pending=_loadCancellation;
     if(pending!=null&&!pending.isCompleted)pending.complete();
@@ -83,7 +88,7 @@ class RadioHandler extends BaseAudioHandler {
     if(_attempt>=_maxRetries){
       _wanted=false;_recovering=false;_failure='Stream unavailable: '+reason;
       listening.observe(null,null,false);
-      unawaited(_commands.run(()async{if(generation!=_generation)return;_loadedId=null;_loadedUrl=null;await player.stop();}).catchError((Object _){}));
+      unawaited(_commands.run(()async{if(generation!=_generation)return;try{await _closeStream();}finally{await _releaseFocus();}}).catchError((Object _){}));
       playbackState.add(playbackState.value.copyWith(processingState:AudioProcessingState.error,errorMessage:'Stream unavailable: '+reason,playing:false));
       return;
     }
@@ -132,24 +137,74 @@ class RadioHandler extends BaseAudioHandler {
   final historyChanged=BehaviorSubject<int>.seeded(0);
   final Uri? fallbackArt;
   late final CarArtwork artwork=CarArtwork(fallbackArt);
-  RadioHandler({this.fallbackArt}){
+  RadioHandler({required this.session,this.fallbackArt}){
+    session.interruptionEventStream.listen(_onInterruption);
+    session.becomingNoisyEventStream.listen((_){unawaited(pause());});
     unawaited(artwork.maintain().catchError((Object _){ }));
     player.playbackEventStream.listen((_)=>_broadcast(),onError:(Object e,StackTrace st){
       if(!_opening)_scheduleRetry(_generation,e.toString());
     });
     player.playerStateStream.listen(_observe);
   }
+  // Keep the focus request registered across transient loss so Android can
+  // notify us of the gain event. Release it for explicit pause/stop or loss.
+  Future<void> _releaseFocus() async {
+    _focusHeld=false;
+    try{await session.setActive(false);}catch(_){}
+  }
+  Future<void> _closeStream() async {
+    await _icySub?.cancel();_icySub=null;
+    try{await player.stop();}finally{
+      if(nowPlaying.value!=null){
+        nowPlaying.add(null);
+        if(current!=null)mediaItem.add(_playingItem(current!));
+      }
+    }
+  }
+  void _setDucked(bool duck){
+    if(duck){
+      if(!_wanted||_volumeBeforeDuck!=null)return;
+      _volumeBeforeDuck=player.volume;
+      unawaited(player.setVolume(player.volume*0.25).catchError((Object _){}));
+    }else{
+      final previous=_volumeBeforeDuck;
+      _volumeBeforeDuck=null;
+      if(previous!=null)unawaited(player.setVolume(previous).catchError((Object _){}));
+    }
+  }
+  void _onInterruption(AudioInterruptionEvent event){
+    if(event.type==AudioInterruptionType.duck){
+      // Android may duck automatically without delivering an event. If an
+      // event is delivered, reduce the player volume instead of reconnecting.
+      _setDucked(event.begin);
+      return;
+    }
+    if(event.begin){
+      _setDucked(false);
+      if(event.type==AudioInterruptionType.pause){
+        if(_liveResume.beginTransient(playbackRequested:_wanted)){
+          unawaited(_pauseLive(retainFocus:true));
+        }
+      }else{
+        // Permanent/unknown loss must never cause an unsolicited restart.
+        _liveResume.cancel();
+        if(_wanted||_focusHeld||_keepPausedSession)unawaited(_pauseLive(retainFocus:false));
+      }
+    }else if(event.type==AudioInterruptionType.pause){
+      if(_liveResume.endTransient())unawaited(play());
+    }
+  }
   void _broadcast(){
     _recordListening();
     final active=_failure==null&&_wanted&&(_opening||_recovering||player.playing);
-    final processing=_failure!=null?AudioProcessingState.error:(_wanted&&(_opening||_recovering||player.processingState==ProcessingState.idle))?AudioProcessingState.buffering:const {ProcessingState.idle:AudioProcessingState.idle,ProcessingState.loading:AudioProcessingState.loading,ProcessingState.buffering:AudioProcessingState.buffering,ProcessingState.ready:AudioProcessingState.ready,ProcessingState.completed:AudioProcessingState.completed}[player.processingState]!;
+    final processing=_failure!=null?AudioProcessingState.error:(!_wanted&&_keepPausedSession)?AudioProcessingState.ready:(_wanted&&(_opening||_recovering||player.processingState==ProcessingState.idle))?AudioProcessingState.buffering:const {ProcessingState.idle:AudioProcessingState.idle,ProcessingState.loading:AudioProcessingState.loading,ProcessingState.buffering:AudioProcessingState.buffering,ProcessingState.ready:AudioProcessingState.ready,ProcessingState.completed:AudioProcessingState.completed}[player.processingState]!;
     playbackState.add(PlaybackState(
       controls:[MediaControl.skipToPrevious,active?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,MediaControl.stop],
       androidCompactActionIndices:const [0,1,2],
       systemActions:const {MediaAction.playFromMediaId,MediaAction.playPause},
       errorMessage:_failure,
       processingState:processing,
-      playing:active,updatePosition:player.position,bufferedPosition:player.bufferedPosition,speed:player.speed));
+      playing:active,updatePosition:_wanted?player.position:Duration.zero,bufferedPosition:_wanted?player.bufferedPosition:Duration.zero,speed:player.speed));
   }
   MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name,'bitrate':s.bitrate,'codec':s.codec});
   MediaItem _playingItem(Station s){
@@ -256,7 +311,7 @@ class RadioHandler extends BaseAudioHandler {
     if(!s.valid)return;
     ++_intentSerial;
     final generation=_newGeneration();
-    _cancelTimers();_wanted=true;_attempt=0;_failure=null;_recovering=false;_opening=true;
+    _cancelTimers();_wanted=true;_keepPausedSession=true;_attempt=0;_failure=null;_recovering=false;_opening=true;
     final seen=<String>{};
     _active=[for(final entry in (list.isEmpty?[s]:list))if(entry.valid&&seen.add(entry.id))entry];
     if(!_active.any((entry)=>entry.id==s.id))_active.insert(0,s);
@@ -265,6 +320,7 @@ class RadioHandler extends BaseAudioHandler {
     current=s;nowPlaying.add(null);mediaItem.add(_playingItem(s));
     _broadcast();
     unawaited(_preparePlayingArtwork(s,generation));
+    if(_liveResume.interrupted){await _pauseLive(retainFocus:true);return;}
     await _connect(s,generation);
   }
   Future<void> _rememberPlayed(Station s,int generation)=>_recentWrites.run(()async{
@@ -291,10 +347,17 @@ class RadioHandler extends BaseAudioHandler {
     final cancellation=Completer<void>();
     _loadCancellation=cancellation;
     try{
-      await _icySub?.cancel();_icySub=null;
-      _loadedId=null;_loadedUrl=null;
-      await player.stop();
+      await _closeStream();
       if(!_valid(generation))return;
+      if(!_focusHeld){
+        final granted=await session.setActive(true);
+        _focusHeld=granted;
+        if(!_valid(generation))return;
+        if(!granted){
+          _wanted=false;_opening=false;_recovering=false;_keepPausedSession=true;
+          _broadcast();return;
+        }
+      }
       final loaded=await Future.any<bool>([
         player.setUrl(s.url).then((_)=>true),
         cancellation.future.then((_)=>false),
@@ -303,15 +366,13 @@ class RadioHandler extends BaseAudioHandler {
         await player.stop();
         return;
       }
-      _loadedId=s.id;_loadedUrl=s.url;
       _subscribeMetadata(s,generation);
       unawaited(restoreEqualizer());
       if(!_valid(generation))return;
       _startPlayback(generation);
       unawaited(_rememberPlayed(s,generation));
     }catch(e){
-      _loadedId=null;_loadedUrl=null;
-      try{await player.stop();}catch(_){}
+      try{await _closeStream();}catch(_){}
       if(_valid(generation)){_opening=false;_scheduleRetry(generation,e.toString());}
     }finally{
       if(identical(_loadCancellation,cancellation))_loadCancellation=null;
@@ -337,6 +398,7 @@ class RadioHandler extends BaseAudioHandler {
     _observe(player.playerState);
   }
   @override Future<void> play() async {
+    if(_liveResume.interrupted)return;
     final intent=++_intentSerial;
     final s=current;
     if(s==null){
@@ -345,40 +407,43 @@ class RadioHandler extends BaseAudioHandler {
     }
     if(_wanted&&(_opening||_recovering||player.playing))return;
     final generation=_newGeneration();
-    _cancelTimers();_wanted=true;_attempt=0;_failure=null;_opening=true;_recovering=false;_broadcast();
+    _cancelTimers();_wanted=true;_keepPausedSession=true;_attempt=0;_failure=null;_opening=true;_recovering=false;_broadcast();
+    // Never call play on a paused decoder. Every resume obtains a fresh URL
+    // load; live HLS starts at the server's live edge, HTTP radio reconnects.
+    await _connect(s,generation);
+  }
+  Future<void> _pauseLive({required bool retainFocus}) async {
+    ++_intentSerial;final generation=_newGeneration();
+    _wanted=false;_keepPausedSession=true;_cancelTimers();_recovering=false;_opening=false;_failure=null;
+    _setDucked(false);
+    listening.observe(null,null,false);_broadcast();
     await _commands.run(()async{
-      if(!_valid(generation))return;
-      if(_loadedId!=s.id||_loadedUrl!=s.url||player.processingState==ProcessingState.idle||player.processingState==ProcessingState.completed){
-        await _connectLocked(s,generation);
-      }else{
-        await _icySub?.cancel();_icySub=null;
-        if(!_valid(generation))return;
-        _subscribeMetadata(s,generation);
-        _startPlayback(generation);
+      if(generation!=_generation)return;
+      try{await _closeStream();}finally{
+        if(!retainFocus&&generation==_generation)await _releaseFocus();
+        if(generation==_generation)_broadcast();
       }
     });
   }
   @override Future<void> pause() async {
-    ++_intentSerial;final generation=_newGeneration();
-    final wasOpening=_opening;
-    _wanted=false;_cancelTimers();_recovering=false;_opening=false;
-    listening.observe(null,null,false);_broadcast();
-    await _commands.run(()async{
-      if(generation!=_generation)return;
-      if(wasOpening){_loadedId=null;_loadedUrl=null;await player.stop();}else{await player.pause();}
-      if(generation==_generation)_broadcast();
-    });
+    _liveResume.cancel();
+    await _pauseLive(retainFocus:false);
   }
   @override Future<void> stop() async {
+    _liveResume.cancel();
     ++_intentSerial;final generation=_newGeneration();
     setSleepTimer(null);
-    _wanted=false;_opening=false;_recovering=false;_failure=null;_cancelTimers();
+    _wanted=false;_keepPausedSession=false;_opening=false;_recovering=false;_failure=null;_cancelTimers();
+    _setDucked(false);
     listening.observe(null,null,false);_broadcast();
     await _commands.run(()async{
       if(generation!=_generation)return;
-      await _icySub?.cancel();_icySub=null;_loadedId=null;_loadedUrl=null;
-      await player.stop();
-      if(generation==_generation)await super.stop();
+      try{await _closeStream();}finally{
+        if(generation==_generation){
+          await _releaseFocus();
+          if(generation==_generation)await super.stop();
+        }
+      }
     });
   }
   Future<void> _skip(int delta) async {if(_active.isEmpty)return;final i=_active.indexWhere((s)=>s.id==current?.id);await select(_active[(i+delta+_active.length)%_active.length],_active);}
