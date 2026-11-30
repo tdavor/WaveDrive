@@ -19,7 +19,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.3';
+const appVersion='1.2.4';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -42,9 +42,9 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes=32*1024*1024;
   PaintingBinding.instance.imageCache.maximumSize=150;
   final fallbackArt=await prepareBrandArtwork().timeout(const Duration(seconds:2),onTimeout:()=>null);
-  radio=await AudioService.init(builder:()=>RadioHandler(fallbackArt:fallbackArt),config:const AudioServiceConfig(androidNotificationChannelId:'com.wavedrive.radio.media',androidNotificationChannelName:'WaveDrive media playback',androidNotificationIcon:'drawable/ic_wavedrive_notification',androidNotificationClickStartsActivity:true,androidNotificationOngoing:false,androidStopForegroundOnPause:false));
   final session=await AudioSession.instance;
   await session.configure(const AudioSessionConfiguration.music());
+  radio=await AudioService.init(builder:()=>RadioHandler(session:session,fallbackArt:fallbackArt),config:const AudioServiceConfig(androidNotificationChannelId:'com.wavedrive.radio.media',androidNotificationChannelName:'WaveDrive media playback',androidNotificationIcon:'drawable/ic_wavedrive_notification',androidNotificationClickStartsActivity:true,androidNotificationOngoing:false,androidStopForegroundOnPause:false));
   runApp(const MaterialApp(debugShowCheckedModeBanner:false,home:WaveSplash()));
 }
 class WaveSplash extends StatefulWidget {
