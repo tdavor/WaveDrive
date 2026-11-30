@@ -14,6 +14,14 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.5',[
+    ReleaseChange('Android Auto cold-start improvements: initialize the shared engine and media service without waiting for artwork writes.','Förbättrad kallstart i Android Auto: medietjänsten startar utan att vänta på bildskrivning.','Poboljšano pokretanje Android Auta bez čekanja na zapisivanje slika.'),
+    ReleaseChange('Car presets: choose and arrange up to ten favorite stations for the car.','Bilfavoriter: välj och ordna upp till tio favoritstationer för bilen.','Auto stanice: odaberi i poredaj do deset omiljenih stanica za automobil.'),
+    ReleaseChange('Add or remove favorites from supported Android Auto playback controls, synchronized with the phone.','Lägg till eller ta bort favoriter via uppspelningskontroller i Android Auto som stöder detta, synkroniserat med telefonen.','Dodaj ili ukloni favorite preko podržanih kontrola u Android Autu, sinkronizirano s mobitelom.'),
+    ReleaseChange('Station queues follow the selected browse folder and support queue selection and steering-wheel skip.','Stationskön följer vald mapp och stöder val i kön och rattknappar.','Redoslijed stanica prati odabranu grupu, uz odabir iz reda i tipke na volanu.'),
+    ReleaseChange('Network-aware live reconnect with offline waiting and slower retries during extended outages.','Nätverksmedveten återanslutning till live med väntan offline och glesare försök vid längre avbrott.','Ponovno spajanje na LIVE prema stanju mreže, uz čekanje bez veze i rjeđe pokušaje tijekom dužih prekida.'),
+    ReleaseChange('Sharper station artwork, prioritized playing-station images and clearer artist, track and station metadata when supplied.','Skarpare stationsbilder, prioriterad bild för aktuell station och tydligare artist-, låt- och stationsinformation när den finns.','Oštriji logotipi, prioritet logotipa aktualne stanice i jasniji podaci o izvođaču, pjesmi i stanici kada su dostupni.'),
+  ]),
   ReleaseNotes('1.2.4',[
     ReleaseChange('Smart Live Resume: after a pause or temporary audio-focus interruption, the radio reconnects to the current live stream instead of replaying old buffered audio.','Smart Live Resume: efter paus eller tillfälligt avbrott i ljudfokus ansluter radion på nytt till den aktuella liveströmmen i stället för att spela gammalt buffrat ljud.','Smart Live Resume: nakon pauze ili privremenog gubitka audio fokusa radio se ponovno spaja na aktualni prijenos uživo umjesto reprodukcije starog buffera.'),
     ReleaseChange('Automatic resume is cancelled by manual stop or pause; short duckable navigation prompts do not reconnect the stream.','Automatisk återupptagning avbryts vid manuellt stopp eller paus; korta navigeringsmeddelanden med sänkt volym kräver ingen ny anslutning.','Ručno zaustavljanje ili pauza poništava automatski nastavak; kratke navigacijske upute koje samo stišavaju zvuk ne uspostavljaju novu vezu.'),
