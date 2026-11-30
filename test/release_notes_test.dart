@@ -4,7 +4,7 @@ import 'package:wavedrive/release_notes.dart';
 void main(){
   test('latest three releases are always displayed in descending order',(){
     final latest=latestReleaseNotes();
-    expect(latest.map((r)=>r.version).toList(),['1.2.3','1.2.2','1.2.1']);
+    expect(latest.map((r)=>r.version).toList(),['1.2.4','1.2.3','1.2.2']);
     expect(releaseHistory.any((r)=>r.version=='1.0.11'),isTrue);
   });
   test('all archived changes have English, Swedish and Croatian translations',(){
