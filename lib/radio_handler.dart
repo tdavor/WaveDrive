@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:rxdart/rxdart.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
@@ -10,6 +11,7 @@ import 'listening_store.dart';
 import 'car_artwork.dart';
 import 'serial_commands.dart';
 import 'live_resume_policy.dart';
+import 'car_media.dart';
 
 class RadioHandler extends BaseAudioHandler {
   final _children=<String,BehaviorSubject<Map<String,dynamic>>>{};
@@ -34,7 +36,7 @@ class RadioHandler extends BaseAudioHandler {
       _browseLists[key]=removed?list.where((s)=>s.id!=station.id).toList():list.map((s)=>s.id==station.id?station:s).toList();
       refreshChildren(key);
     }
-    _active=removed?_active.where((s)=>s.id!=station.id).toList():_active.map((s)=>s.id==station.id?station:s).toList();
+    _replaceActive(removed?_active.where((s)=>s.id!=station.id).toList():_active.map((s)=>s.id==station.id?station:s).toList());
     if(!removed){_browseStations[station.id]=station;if(current?.id==station.id&&current?.url==station.url){current=station;mediaItem.add(_playingItem(station));unawaited(_preparePlayingArtwork(station,_generation));}}
     refreshChildren('favorites');refreshChildren('recent');
   }
@@ -49,6 +51,117 @@ class RadioHandler extends BaseAudioHandler {
   final _browseFetched=<String,DateTime>{};
   final _commands=SerialCommands();
   final _recentWrites=SerialCommands();
+  final _favoriteWrites=SerialCommands();
+  final favoritesChanged=BehaviorSubject<List<Station>? >.seeded(null);
+  List<Station> _favoriteCache=[];
+  List<String> _presetIds=[];
+  String _language='en';
+  String? _activeGroup;
+  bool _isFavorite=false;
+  bool _offline=false;
+  Timer? _networkDebounce;
+  String? _networkSignature;
+  String _tr(String en,String sv,String hr)=>_language=='sv'?sv:_language=='hr'?hr:en;
+  Future<void> initializeCar()async{
+    try{
+      final p=await SharedPreferences.getInstance();await p.reload();
+      _language=p.getString('language')??'en';
+      _favoriteCache=await stored('favorites');
+      _presetIds=normalizePresets(p.getStringList('car_presets')??[],_favoriteCache);
+      favoritesChanged.add(List.of(_favoriteCache));
+      _isFavorite=_favoriteCache.any((s)=>s.id==current?.id);
+      _broadcast();
+    }catch(_){}
+  }
+  Future<void> setCarLanguage(String language)async{
+    _language=language;
+    _broadcast();
+    refreshChildren(AudioService.browsableRootId);
+  }
+  Future<List<String>> carPresetIds()=>_favoriteWrites.run(()async{
+    final p=await SharedPreferences.getInstance();await p.reload();
+    return normalizePresets(p.getStringList('car_presets')??[],await stored('favorites'));
+  });
+  Future<void> saveCarPresets(List<String> ids)=>_favoriteWrites.run(()async{
+    final p=await SharedPreferences.getInstance();
+    final favorites=await stored('favorites');
+    final normalized=normalizePresets(ids,favorites);
+    if(!await p.setStringList('car_presets',normalized))throw StateError('Preset save failed');
+    _presetIds=normalized;
+    _browseLists.remove('car_presets');
+    refreshChildren('car_presets');
+    if(_activeGroup=='car_presets')_replaceActive(presetStations(_presetIds,favorites));
+  });
+  Future<void> setFavorite(Station s,bool value,{bool onlyIfPresent=false})=>_favoriteWrites.run(()async{
+    if(value&&!s.valid)return;
+    final p=await SharedPreferences.getInstance();
+    final favorites=await stored('favorites');
+    final index=favorites.indexWhere((x)=>x.id==s.id);
+    if(value){
+      if(index<0){if(onlyIfPresent)return;favorites.add(s);}else{favorites[index]=s;}
+    }else if(index>=0){favorites.removeAt(index);}
+    if(!await p.setString('favorites',jsonEncode(favorites.map((s)=>s.toJson()).toList())))throw StateError('Favorite save failed');
+    _favoriteCache=favorites;
+    _presetIds=normalizePresets(p.getStringList('car_presets')??[],favorites);
+    await p.setStringList('car_presets',_presetIds);
+    favoritesChanged.add(List.of(favorites));
+    _isFavorite=favorites.any((x)=>x.id==current?.id);
+    for(final key in _browseLists.keys.where((key)=>key=='favorites'||key=='car_presets'||key.startsWith('favgroup:')).toList()){
+      _browseLists.remove(key);refreshChildren(key);
+    }
+    refreshChildren('favorites');refreshChildren('car_presets');
+    if(_activeGroup=='favorites')_replaceActive(favorites);
+    if(_activeGroup=='car_presets')_replaceActive(presetStations(_presetIds,favorites));
+    if(_activeGroup?.startsWith('favgroup:')==true){
+      _replaceActive(_active.where((x)=>favorites.any((s)=>s.id==x.id)).toList());
+    }
+    _broadcast();
+  });
+  @override Future<dynamic> customAction(String name,[Map<String,dynamic>? extras])async{
+    if(name=='wavedrive_favorite_add'||name=='wavedrive_favorite_remove'){
+      final station=current;
+      if(station!=null&&extras?['stationId']==station.id){
+        try{await setFavorite(station,name=='wavedrive_favorite_add');}catch(e){print('WaveDrive favorite save failed: $e');}
+      }
+      return null;
+    }
+    return super.customAction(name,extras);
+  }
+  void _replaceActive(List<Station> list){
+    final seen=<String>{};
+    _active=[for(final s in list)if(s.valid&&seen.add(s.id))s].take(100).toList();
+    queue.add(_active.map(item).toList());
+  }
+  void _networkChanged(List<ConnectivityResult> results){
+    final signature=(results.map((r)=>r.name).toList()..sort()).join(',');
+    if(signature==_networkSignature)return;
+    final wasOffline=_offline;
+    _networkSignature=signature;
+    _offline=results.isEmpty||results.every((r)=>r==ConnectivityResult.none);
+    _networkDebounce?.cancel();
+    if(!_wanted||_liveResume.interrupted)return;
+    if(_offline){
+      final generation=_newGeneration();
+      _cancelTimers();_opening=false;_recovering=true;_failure=null;
+      _broadcast();
+      unawaited(_commands.run(()async{
+        if(_valid(generation)&&_offline)await _closeStream();
+      }).catchError((Object _){}));
+      return;
+    }
+    // A network type is not proof of internet access. Only accelerate a
+    // pending reconnect; never interrupt healthy audio for a transport event.
+    if(wasOffline||_recovering||_opening||player.processingState!=ProcessingState.ready){
+      _networkDebounce=Timer(const Duration(seconds:1),(){
+        final s=current;
+        if(!_wanted||_offline||_liveResume.interrupted||s==null)return;
+        if(!wasOffline&&!_recovering&&!_opening&&player.processingState==ProcessingState.ready)return;
+        final generation=_newGeneration();
+        _cancelTimers();_attempt=0;_failure=null;_recovering=true;_opening=true;_broadcast();
+        unawaited(_connect(s,generation));
+      });
+    }
+  }
   int _intentSerial=0;
   Completer<void>? _loadCancellation;
   final AudioSession session;
@@ -67,7 +180,7 @@ class RadioHandler extends BaseAudioHandler {
     _browseStations.clear();
     for(final entries in _browseLists.values){for(final s in entries){_browseStations[s.id]=s;}}
     unawaited(_prepareBrowseArtwork(group,limited));
-    return limited.map(item).toList();
+    return limited.map((s)=>_browseItem(s,group)).toList();
   }
   Future<void> _prepareBrowseArtwork(String group,List<Station> stations) async {
     final results=await Future.wait(stations.map(artwork.prepare));
@@ -81,9 +194,10 @@ class RadioHandler extends BaseAudioHandler {
   Timer? _retry, _stall, _stable;
   static const _maxRetries=6;
   bool _valid(int generation)=>generation==_generation&&_wanted;
-  void _cancelTimers(){_retry?.cancel();_retry=null;_stall?.cancel();_stall=null;_stable?.cancel();_stable=null;}
+  void _cancelTimers(){_networkDebounce?.cancel();_networkDebounce=null;_retry?.cancel();_retry=null;_stall?.cancel();_stall=null;_stable?.cancel();_stable=null;}
   void _scheduleRetry(int generation,String reason){
     if(!_valid(generation)||_opening||_retry!=null)return;
+    if(_offline){_recovering=true;_broadcast();return;}
     _stall?.cancel();_stall=null;_stable?.cancel();_stable=null;
     if(_attempt>=_maxRetries){
       _wanted=false;_recovering=false;_failure='Stream unavailable: '+reason;
@@ -139,6 +253,9 @@ class RadioHandler extends BaseAudioHandler {
   late final CarArtwork artwork=CarArtwork(fallbackArt);
   RadioHandler({required this.session,this.fallbackArt}){
     session.interruptionEventStream.listen(_onInterruption);
+    final connectivity=Connectivity();
+    connectivity.onConnectivityChanged.listen(_networkChanged,onError:(Object _){});
+    unawaited(connectivity.checkConnectivity().then(_networkChanged).catchError((Object _){}));
     session.becomingNoisyEventStream.listen((_){unawaited(pause());});
     unawaited(artwork.maintain().catchError((Object _){ }));
     player.playbackEventStream.listen((_)=>_broadcast(),onError:(Object e,StackTrace st){
@@ -199,22 +316,25 @@ class RadioHandler extends BaseAudioHandler {
     final active=_failure==null&&_wanted&&(_opening||_recovering||player.playing);
     final processing=_failure!=null?AudioProcessingState.error:(!_wanted&&_keepPausedSession)?AudioProcessingState.ready:(_wanted&&(_opening||_recovering||player.processingState==ProcessingState.idle))?AudioProcessingState.buffering:const {ProcessingState.idle:AudioProcessingState.idle,ProcessingState.loading:AudioProcessingState.loading,ProcessingState.buffering:AudioProcessingState.buffering,ProcessingState.ready:AudioProcessingState.ready,ProcessingState.completed:AudioProcessingState.completed}[player.processingState]!;
     playbackState.add(PlaybackState(
-      controls:[MediaControl.skipToPrevious,active?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,MediaControl.stop],
+      controls:[MediaControl.skipToPrevious,active?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,if(current!=null)MediaControl.custom(androidIcon:_isFavorite?'drawable/ic_car_favorite':'drawable/ic_car_favorite_border',label:_isFavorite?_tr('Remove favorite','Ta bort favorit','Ukloni favorit'):_tr('Add favorite','Lägg till favorit','Dodaj favorit'),name:_isFavorite?'wavedrive_favorite_remove':'wavedrive_favorite_add',extras:{'stationId':current!.id}),MediaControl.stop],
       androidCompactActionIndices:const [0,1,2],
-      systemActions:const {MediaAction.playFromMediaId,MediaAction.playPause},
+      systemActions:const {MediaAction.playFromMediaId,MediaAction.playPause,MediaAction.skipToQueueItem},
+      queueIndex:_active.any((s)=>s.id==current?.id)?_active.indexWhere((s)=>s.id==current?.id):null,
       errorMessage:_failure,
       processingState:processing,
       playing:active,updatePosition:_wanted?player.position:Duration.zero,bufferedPosition:_wanted?player.bufferedPosition:Duration.zero,speed:player.speed));
   }
   MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name,'bitrate':s.bitrate,'codec':s.codec});
+  MediaItem _browseItem(Station s,String group)=>item(s).copyWith(id:CarStationId(group,s.id).encode());
   MediaItem _playingItem(Station s){
     final base=item(s);
     final song=nowPlaying.value;
+    final (artist,title)=splitTrack(song);
     final path=artwork.localPath(s);
-    return base.copyWith(title:song??s.name,artist:song==null?null:s.name,displayTitle:song??s.name,displaySubtitle:song==null?s.country:s.name,extras:{...base.extras!,if(path!=null)'artCacheFile':path});
+    return base.copyWith(title:title??s.name,artist:artist,album:s.name,displayTitle:title??s.name,displaySubtitle:artist==null?s.name:'$artist • ${s.name}',extras:{...base.extras!,if(song!=null)'trackText':song,if(path!=null)'artCacheFile':path});
   }
   Future<void> _preparePlayingArtwork(Station s,int generation) async {
-    if(await artwork.prepare(s)&&_valid(generation)&&current?.id==s.id){
+    if(await artwork.prepare(s,priority:true)&&_valid(generation)&&current?.id==s.id){
       mediaItem.add(_playingItem(s));
     }
   }
@@ -225,7 +345,7 @@ class RadioHandler extends BaseAudioHandler {
     'news':['News','Nyheter','Vijesti'],'pop':['Pop','Pop','Pop'],'rock':['Rock','Rock','Rock'],'dance':['Dance','Dans','Dance'],'jazz':['Jazz','Jazz','Jazz'],'classical':['Classical','Klassiskt','Klasična'],'80s':['80s','80-tal','80-e'],'90s':['90s','90-tal','90-e'],'local':['Local','Lokalt','Lokalno'],
   };
   MediaItem _folder(String id,String title)=>MediaItem(id:id,title:title,artUri:artwork.logo,playable:false);
-  Station station(MediaItem m)=>Station(m.id,m.extras?['stationName'] as String? ?? m.title,m.extras?['url'] as String? ?? '',m.extras?['country'] as String? ?? '',m.extras?['logo'] as String? ?? '',bitrate:(m.extras?['bitrate'] as num?)?.toInt()??0,codec:m.extras?['codec'] as String? ?? '');
+  Station station(MediaItem m)=>Station(CarStationId.parse(m.id)?.id??m.id,m.extras?['stationName'] as String? ?? m.title,m.extras?['url'] as String? ?? '',m.extras?['country'] as String? ?? '',m.extras?['logo'] as String? ?? '',bitrate:(m.extras?['bitrate'] as num?)?.toInt()??0,codec:m.extras?['codec'] as String? ?? '');
   Future<List<Station>> stored(String key) async {
     final p=await SharedPreferences.getInstance();await p.reload();
     final raw=p.get(key);return Station.decodeList(raw is String?raw:null);
@@ -240,9 +360,13 @@ class RadioHandler extends BaseAudioHandler {
         final prefix=parentMediaId=='countries'?'country:':'genre:';
         return groups.entries.map((entry)=>_folder(prefix+entry.key,tr(entry.value[0],entry.value[1],entry.value[2]))).toList();
       }
-      return [_folder('favorites',tr('Favorites','Favoriter','Omiljene')),_folder('recent',tr('Recent','Senaste','Nedavno')),_folder('popular',tr('Popular stations','Populära stationer','Popularne stanice')),_folder('countries',tr('Countries','Länder','Države')),_folder('genres',tr('Genres','Genrer','Žanrovi'))];
+      return [_folder('car_presets',tr('Car presets','Bilfavoriter','Auto stanice')),_folder('favorites',tr('Favorites','Favoriter','Omiljene')),_folder('recent',tr('Recent','Senaste','Nedavno')),_folder('popular',tr('Popular stations','Populära stationer','Popularne stanice')),_folder('countries',tr('Countries','Länder','Države')),_folder('genres',tr('Genres','Genrer','Žanrovi'))];
     }
     try{
+      if(parentMediaId=='car_presets'){
+        final p=await SharedPreferences.getInstance();await p.reload();
+        return _remember('car_presets',presetStations(p.getStringList('car_presets')??[],await stored('favorites')));
+      }
       if(parentMediaId==AudioService.recentRootId)return _remember('recent',await stored('recent'));
       if(parentMediaId=='favorites'||parentMediaId.startsWith('favgroup:')){
         final favorites=await stored('favorites');
@@ -273,10 +397,16 @@ class RadioHandler extends BaseAudioHandler {
     }catch(_){return (_browseLists[parentMediaId]??[]).map(item).toList();}
   }
   @override Future<MediaItem?> getMediaItem(String mediaId) async {
+    final scoped=CarStationId.parse(mediaId);
+    if(scoped!=null){
+      final list=await getChildren(scoped.group);
+      for(final m in list){if(m.id==mediaId)return m;}
+      return null;
+    }
     if(current?.id==mediaId)return item(current!);
     final cached=_browseStations[mediaId];if(cached!=null)return item(cached);
-    for(final key in ['favorites','recent','popular']){
-      for(final m in await getChildren(key)){if(m.id==mediaId)return m;}
+    for(final key in ['car_presets','favorites','recent','popular']){
+      for(final m in await getChildren(key)){if(CarStationId.parse(m.id)?.id==mediaId)return m;}
     }
     return null;
   }
@@ -286,6 +416,14 @@ class RadioHandler extends BaseAudioHandler {
     if(alarm!=null){
       final s=alarm is String?Station.decodeOne(alarm):null;
       if(s!=null&&s.id==mediaId&&intent==_intentSerial)await select(s,[s]);
+      return;
+    }
+    final scoped=CarStationId.parse(mediaId);
+    if(scoped!=null){
+      final entries=await getChildren(scoped.group);
+      if(intent!=_intentSerial)return;
+      final list=entries.where((m)=>m.playable==true).map(station).toList();
+      for(final s in list){if(s.id==scoped.id){await select(s,list,group:scoped.group);return;}}
       return;
     }
     // Local custom station definitions are authoritative over cached directory rows.
@@ -303,18 +441,21 @@ class RadioHandler extends BaseAudioHandler {
     for(final key in ['favorites','recent','popular']){
       final list=await getChildren(key);
       if(intent!=_intentSerial)return;
-      for(final m in list){if(m.id==mediaId&&m.playable==true){await select(station(m),list.where((m)=>m.playable==true).map(station).toList());return;}}
+      for(final m in list){if(CarStationId.parse(m.id)?.id==mediaId&&m.playable==true){await select(station(m),list.where((m)=>m.playable==true).map(station).toList(),group:key);return;}}
     }
   }
-  @override Future<void> playMediaItem(MediaItem mediaItem) async => select(station(mediaItem),[station(mediaItem)]);
-  Future<void> select(Station s,List<Station> list) async {
+  @override Future<void> playMediaItem(MediaItem mediaItem) async {
+    if(CarStationId.parse(mediaItem.id)!=null){await playFromMediaId(mediaItem.id);return;}
+    await select(station(mediaItem),[station(mediaItem)]);
+  }
+  Future<void> select(Station s,List<Station> list,{String? group}) async {
     if(!s.valid)return;
     ++_intentSerial;
     final generation=_newGeneration();
     _cancelTimers();_wanted=true;_keepPausedSession=true;_attempt=0;_failure=null;_recovering=false;_opening=true;
-    final seen=<String>{};
-    _active=[for(final entry in (list.isEmpty?[s]:list))if(entry.valid&&seen.add(entry.id))entry];
-    if(!_active.any((entry)=>entry.id==s.id))_active.insert(0,s);
+    _activeGroup=group;
+    _replaceActive(list.any((entry)=>entry.id==s.id)?list:[s,...list]);
+    _isFavorite=_favoriteCache.any((entry)=>entry.id==s.id);
     listening.observe(null,null,false);
     listening.newStation(s.id);
     current=s;nowPlaying.add(null);mediaItem.add(_playingItem(s));
@@ -343,6 +484,7 @@ class RadioHandler extends BaseAudioHandler {
   Future<void> _connect(Station s,int generation)=>_commands.run(()=>_connectLocked(s,generation));
   Future<void> _connectLocked(Station s,int generation) async {
     if(!_valid(generation))return;
+    if(_offline){_opening=false;_recovering=true;_broadcast();return;}
     _opening=true;_recovering=true;_broadcast();
     final cancellation=Completer<void>();
     _loadCancellation=cancellation;
@@ -446,7 +588,8 @@ class RadioHandler extends BaseAudioHandler {
       }
     });
   }
-  Future<void> _skip(int delta) async {if(_active.isEmpty)return;final i=_active.indexWhere((s)=>s.id==current?.id);await select(_active[(i+delta+_active.length)%_active.length],_active);}
+  Future<void> _skip(int delta) async {if(_active.isEmpty)return;final i=_active.indexWhere((s)=>s.id==current?.id);final next=i<0?(delta>0?0:_active.length-1):(i+delta+_active.length)%_active.length;await select(_active[next],_active,group:_activeGroup);}
+  @override Future<void> skipToQueueItem(int index) async {if(index>=0&&index<_active.length)await select(_active[index],_active,group:_activeGroup);}
   @override Future<void> skipToNext()=>_skip(1);
   @override Future<void> skipToPrevious()=>_skip(-1);
   Future<void> restoreEqualizer() async {
