@@ -34,7 +34,7 @@ class CarArtwork {
   Uri get logo=>Uri(scheme:'content',host:_authority,path:'/logo');
   Uri uri(Station s){
     final key=cacheKey(s);
-    return key.isEmpty||key.length>180?logo:Uri(scheme:'content',host:_authority,path:'/$key',queryParameters:{'v':_file(s)?.existsSync()==true?'1':'0'});
+    return key.isEmpty||key.length>180||_file(s)?.existsSync()!=true?logo:Uri(scheme:'content',host:_authority,path:'/$key',queryParameters:{'v':'1'});
   }
   File? _file(Station s){
     final dir=_directory,key=cacheKey(s);
@@ -71,7 +71,7 @@ class CarArtwork {
       }catch(_){}
     }
   }
-  Future<bool> prepare(Station s){
+  Future<bool> prepare(Station s,{bool priority=false}){
     final file=_file(s),url=Uri.tryParse(s.logo.trim()),key=cacheKey(s);
     if(file==null||url==null||!['http','https'].contains(url.scheme)||url.host.isEmpty||file.existsSync())return Future.value(false);
     final failure=_failed[key];
@@ -81,7 +81,7 @@ class CarArtwork {
     if(_jobs.length>=maxQueued)return Future.value(false);
     final completer=Completer<bool>();
     _pending[key]=completer.future;
-    _jobs.add(() async {
+    Future<void> job() async {
       bool changed=false;
       try{changed=await _download(url,file);}
       catch(e){debugPrint('WaveDrive artwork unavailable');}
@@ -93,7 +93,8 @@ class CarArtwork {
         _pending.remove(key);
         completer.complete(changed);
       }
-    });
+    }
+    if(priority){_jobs.insert(0,job);}else{_jobs.add(job);}
     _pump();
     return completer.future;
   }
@@ -120,8 +121,8 @@ class CarArtwork {
         final descriptor=await ui.ImageDescriptor.encoded(buffer);
         try{
           if(descriptor.width<=0||descriptor.height<=0||descriptor.width>4096||descriptor.height>4096||descriptor.width*descriptor.height>8000000)return false;
-          final scale=256/(descriptor.width>descriptor.height?descriptor.width:descriptor.height);
-          final codec=await descriptor.instantiateCodec(targetWidth:(descriptor.width*scale).round().clamp(1,256).toInt(),targetHeight:(descriptor.height*scale).round().clamp(1,256).toInt());
+          final scale=(384/(descriptor.width>descriptor.height?descriptor.width:descriptor.height)).clamp(0.0,1.0);
+          final codec=await descriptor.instantiateCodec(targetWidth:(descriptor.width*scale).round().clamp(1,384).toInt(),targetHeight:(descriptor.height*scale).round().clamp(1,256).toInt());
           try{
             final frame=await codec.getNextFrame();
             try{
