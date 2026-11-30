@@ -1,7 +1,7 @@
 name: Validate Android pull request
 on:
   push:
-    branches: [android-auto-125]
+    branches: [alarm-volume-126]
   pull_request:
     branches: [main]
     paths-ignore:
