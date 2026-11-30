@@ -29,7 +29,7 @@ Use the signed APK upgrade from 1.2.0 to 1.2.1. Do not clear storage before the 
 | A07 | Upgrade with favorites, groups, custom stations, history, alarm, theme, EQ | User records remain intact |
 | A08 | Save/edit/delete custom station; open Android Auto favorites/recent | Updated URL/artwork appears; deleted station is not returned from stale cache |
 | A09 | Alarm with permission granted; deny/revoke permission; edit repeat days | Successful schedule reported accurately; invalid or denied schedule not reported saved |
-| A10 | Alarm after reboot/unlock, with screen locked | Plays configured station if network, media volume and Android allow it |
+| A10 | Alarm after reboot/unlock, with screen locked | Plays configured station if network, alarm volume and Android allow it |
 | A11 | Bluetooth selected device connects while app active, backgrounded and cold | Resume last station when Android permits; ignore unselected device and duplicate broadcasts |
 | A12 | Android Auto cold start, connect/disconnect and station browse | WaveDrive shown; controls operate in car, not by opening phone UI |
 | A13 | GitHub APK update with permission already granted; then denied/cancelled | One explicit WaveDrive approval; Android may additionally require source permission or a system confirmation; cancellation and errors recover; no unexpected reinstall |
@@ -87,3 +87,6 @@ Unit tests cover resume-intent policy, not the Android telephony or audio-focus 
 | Artist - title and title-only metadata | Display accurate provided values without inventing an artist; queue retains station titles |
 
 Unit tests cover preset normalization, scoped IDs and metadata parsing. Android Auto UI layout and custom action placement are host-controlled; cold start, actual car buttons and network transitions must be verified on a real device or Desktop Head Unit. A passed APK build does not prove car compatibility.
+
+### Alarm volume regression (1.2.6)
+On a physical Android phone, schedule an alarm with media volume zero and alarm volume audible. Repeat in silent and vibrate modes with DND off. Confirm the alarm is audible and that Android's volume levels have not changed. Repeat with alarm volume zero and with DND disallowing alarms; respect the system policy. Start ordinary radio, then trigger the alarm, stop it, and manually resume or select another station: playback must use media volume again. Test reconnect during alarm, alarm while radio is already playing, and interrupted focus. Verify ordinary radio and Android Auto remain on media volume. These are physical-device acceptance tests, not evidence of a passed device test.
