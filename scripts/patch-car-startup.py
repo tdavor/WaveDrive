@@ -31,12 +31,12 @@ change(java / 'AudioService.java', [
         if (BROWSABLE_ROOT_ID.equals(parentMediaId)) {
             String lang = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
                     .getString("flutter.language", "en");
-            String[] ids = {"favorites", "recent", "popular", "countries", "genres"};
+            String[] ids = {"car_presets", "favorites", "recent", "popular", "countries", "genres"};
             String[] labels = "sv".equals(lang)
-                    ? new String[]{"Favoriter", "Senaste", "Populära stationer", "Länder", "Genrer"}
+                    ? new String[]{"Bilfavoriter", "Favoriter", "Senaste", "Populära stationer", "Länder", "Genrer"}
                     : "hr".equals(lang)
-                    ? new String[]{"Omiljene", "Nedavno", "Popularne stanice", "Države", "Žanrovi"}
-                    : new String[]{"Favorites", "Recent", "Popular stations", "Countries", "Genres"};
+                    ? new String[]{"Auto stanice", "Omiljene", "Nedavno", "Popularne stanice", "Države", "Žanrovi"}
+                    : new String[]{"Car presets", "Favorites", "Recent", "Popular stations", "Countries", "Genres"};
             List<MediaBrowserCompat.MediaItem> children = new ArrayList<>();
             for (int i = 0; i < ids.length; i++) {
                 MediaDescriptionCompat description = new MediaDescriptionCompat.Builder()
@@ -56,8 +56,9 @@ change(java / 'AudioService.java', [
                 .setClassName(getPackageName(), getPackageName() + ".WaveDriveWidget");
         String station = mediaMetadata.getString("stationName");
         String title = mediaMetadata.getString(MediaMetadataCompat.METADATA_KEY_TITLE);
+        String track = mediaMetadata.getString("trackText");
         widget.putExtra("station", station != null ? station : title);
-        widget.putExtra("song", title != null && !title.equals(station) ? title : "");
+        widget.putExtra("song", track != null ? track : title != null && !title.equals(station) ? title : "");
         widget.putExtra("art", mediaMetadata.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI));
         sendBroadcast(widget);'''),
     ('mediaSession.setPlaybackState(stateBuilder.build());\n        mediaSession.setRepeatMode(repeatMode);',
