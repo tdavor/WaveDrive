@@ -92,6 +92,7 @@ class RadioHandler extends BaseAudioHandler {
     _browseLists.remove('car_presets');
     refreshChildren('car_presets');
     if(_activeGroup=='car_presets')_replaceActive(presetStations(_presetIds,favorites));
+    _broadcast();
   });
   Future<void> setFavorite(Station s,bool value,{bool onlyIfPresent=false})=>_favoriteWrites.run(()async{
     if(value&&!s.valid)return;
@@ -197,7 +198,10 @@ class RadioHandler extends BaseAudioHandler {
   }
   Future<void> _prepareBrowseArtwork(String group,List<Station> stations) async {
     final results=await Future.wait(stations.map(artwork.prepare));
-    if(results.any((changed)=>changed))refreshChildren(group);
+    if(results.any((changed)=>changed)){
+      refreshChildren(group);
+      if(_activeGroup==group)queue.add(_active.map(item).toList());
+    }
   }
   Station? current;
   int _generation=0;
@@ -338,7 +342,7 @@ class RadioHandler extends BaseAudioHandler {
       processingState:processing,
       playing:active,updatePosition:_wanted?player.position:Duration.zero,bufferedPosition:_wanted?player.bufferedPosition:Duration.zero,speed:player.speed));
   }
-  MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name,'bitrate':s.bitrate,'codec':s.codec});
+  MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,isLive:true,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name,'bitrate':s.bitrate,'codec':s.codec});
   MediaItem _browseItem(Station s,String group)=>item(s).copyWith(id:CarStationId(group,s.id).encode());
   MediaItem _playingItem(Station s){
     final base=item(s);
@@ -349,7 +353,8 @@ class RadioHandler extends BaseAudioHandler {
   }
   Future<void> _preparePlayingArtwork(Station s,int generation) async {
     if(await artwork.prepare(s,priority:true)&&_valid(generation)&&current?.id==s.id){
-      mediaItem.add(_playingItem(s));
+      mediaItem.add(_playingItem(current!));
+      queue.add(_active.map(item).toList());
     }
   }
   static const _countries=<String,List<String>>{
@@ -565,7 +570,7 @@ class RadioHandler extends BaseAudioHandler {
     final intent=++_intentSerial;
     final s=current;
     if(s==null){
-      try{final recent=await stored('recent');if(intent==_intentSerial&&current==null&&recent.isNotEmpty)await select(recent.first,recent);}catch(e){print('WaveDrive: resume failed');}
+      try{final recent=await stored('recent');if(intent==_intentSerial&&current==null&&recent.isNotEmpty)await select(recent.first,recent,group:'recent');}catch(e){print('WaveDrive: resume failed');}
       return;
     }
     if(_wanted&&(_opening||_recovering||player.playing))return;
