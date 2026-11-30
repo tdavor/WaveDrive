@@ -21,6 +21,7 @@ def change(path, edits):
     path.write_text(code)
 
 change(java / 'AudioService.java', [
+    ('final int cacheSize = maxMemory / 8;', 'final int cacheSize = Math.min(maxMemory / 8, 16 * 1024);'),
     ('public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {',
      '''public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
         android.util.Log.i("WaveDriveCar", "Media browser root: " + clientPackageName);'''),
@@ -76,6 +77,11 @@ change(java / 'AudioService.java', [
      'builder.setContentIntent(contentIntent);'),
 ])
 change(java / 'AudioServicePlugin.java', [
+    ('''            flutterEngine.getDartExecutor().executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault());
+            FlutterEngineCache.getInstance().put(flutterEngineId, flutterEngine);''',
+     '''            // Publish the shared engine before starting its Dart entrypoint.
+            FlutterEngineCache.getInstance().put(flutterEngineId, flutterEngine);
+            flutterEngine.getDartExecutor().executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault());'''),
     ('if (clientInterfaces.size() == 1) {\n            disconnect();',
      '''if (clientInterfaces.size() == 1) {
             // A new engine must queue callbacks until its Dart handler is ready.
