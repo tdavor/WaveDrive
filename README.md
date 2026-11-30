@@ -69,7 +69,7 @@ Radio alarm configuration · What's New – recent release history
 - Custom alarm time.
 - Select repeat days of the week.
 - Automatic alarm rescheduling after device restart.
-- Android system alarm integration.
+- Android system alarm integration, using alarm volume instead of media volume, including Silent and Vibrate modes (subject to Do Not Disturb settings).
 
 ### Sleep Timer
 - Automatically stop radio playback after a selected period.
