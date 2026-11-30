@@ -4,6 +4,32 @@ extension AdvancedWaveFeatures on _RadioHomeState {
   void _notice(String message){
     if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message)));
   }
+  Future<void> carPresetsPage() async {
+    final available=await radio.stored('favorites');
+    final ids=await radio.carPresetIds();
+    if(!mounted)return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
+      final selected=presetStations(ids,available);
+      final remaining=available.where((s)=>!ids.contains(s.id)).toList();
+      Future<void> persist()async{
+        try{await radio.saveCarPresets(List.of(ids));}
+        catch(_){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not save presets','Kunde inte spara bilfavoriter','Auto stanice nisu spremljene'))));}
+      }
+      return Scaffold(appBar:AppBar(title:Text(tr('Car presets','Bilfavoriter','Auto stanice'))),body:SafeArea(child:Column(children:[
+        Padding(padding:const EdgeInsets.all(16),child:Text(tr('Choose up to 10 favorite stations. Drag to arrange the order used in your car.','Välj upp till 10 favoriter. Dra för att ändra ordningen i bilen.','Odaberi do 10 omiljenih stanica. Povuci ih za promjenu redoslijeda u autu.'))),
+        Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[Expanded(child:Text('${ids.length} / $carPresetLimit')),if(ids.isEmpty)Text(tr('No presets yet','Inga bilfavoriter ännu','Nema auto stanica'))])),
+        Expanded(child:ReorderableListView.builder(
+          itemCount:selected.length,
+          onReorder:(oldIndex,newIndex){refresh((){if(newIndex>oldIndex)newIndex--;final id=ids.removeAt(oldIndex);ids.insert(newIndex,id);});unawaited(persist());},
+          itemBuilder:(_,i){final s=selected[i];return ListTile(key:ValueKey(s.id),leading:artwork(s,size:40),title:Text(s.name),trailing:IconButton(icon:const Icon(Icons.remove_circle_outline),onPressed:(){refresh(()=>ids.remove(s.id));unawaited(persist());}));}
+        )),
+        const Divider(),
+        Padding(padding:const EdgeInsets.all(8),child:Text(tr('Add from favorites','Lägg till från favoriter','Dodaj iz favorita'))),
+        Expanded(child:ListView.builder(itemCount:remaining.length,itemBuilder:(_,i){final s=remaining[i];return ListTile(leading:artwork(s,size:40),title:Text(s.name),trailing:IconButton(icon:const Icon(Icons.add_circle_outline),onPressed:ids.length>=carPresetLimit?null:(){refresh(()=>ids.add(s.id));unawaited(persist());}));})),
+      ])));
+    }))));
+  }
+
   Future<void> _externalSongSearch(String title,bool youtube) async {
     final uri=youtube?Uri.https('www.youtube.com','/results',{'search_query':title}):Uri.https('open.spotify.com','/search/$title');
     try{if(await launchUrl(uri,mode:LaunchMode.externalApplication))return;}catch(_){}
@@ -117,8 +143,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
       final p=await SharedPreferences.getInstance();
       await p.setString('custom_stations',local);await p.setString('favorite_groups',groups);
     });
-    await save();
-    if(changed!=null)await radio.updateStoredCustomStation(changed,removed:removed);
+    if(changed!=null){await radio.setFavorite(changed,!removed,onlyIfPresent:!removed);await radio.updateStoredCustomStation(changed,removed:removed);}
     if(mounted)await search();
   }
   Future<void> customStationsPage() async {
@@ -128,7 +153,8 @@ extension AdvancedWaveFeatures on _RadioHomeState {
         onPressed:()async{
           final station=await _customStationDialog(ctx);
           if(station==null||!mounted)return;
-          refreshHome((){customStations.add(station);favorites.add(station);});
+          refreshHome(()=>customStations.add(station));
+          await radio.setFavorite(station,true);
           if(ctx.mounted)refresh((){});
           await _saveCustom();
         },
@@ -139,7 +165,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
           onSelected:(v)async{
             if(v=='delete'){
               if(!await _confirmClear(ctx)||!mounted)return;
-              refreshHome((){customStations.removeWhere((x)=>x.id==s.id);favorites.removeWhere((x)=>x.id==s.id);recent.removeWhere((x)=>x.id==s.id);for(final ids in favoriteGroups.values){ids.remove(s.id);}});
+              refreshHome((){customStations.removeWhere((x)=>x.id==s.id);recent.removeWhere((x)=>x.id==s.id);for(final ids in favoriteGroups.values){ids.remove(s.id);}});
               if(ctx.mounted)refresh((){});
               await _saveCustom(changed:s,removed:true);
             }else{

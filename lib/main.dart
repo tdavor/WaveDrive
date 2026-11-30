@@ -14,12 +14,13 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audio_session/audio_session.dart';
 import 'radio_api.dart';
+import 'car_media.dart';
 
 part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.4';
+const appVersion='1.2.5';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -41,10 +42,15 @@ Future<void> main() async {
   // Limit decoded station art retained by Flutter. Visible images remain usable.
   PaintingBinding.instance.imageCache.maximumSizeBytes=32*1024*1024;
   PaintingBinding.instance.imageCache.maximumSize=150;
-  final fallbackArt=await prepareBrandArtwork().timeout(const Duration(seconds:2),onTimeout:()=>null);
+  Uri? fallbackArt;
+  try{final dir=await getApplicationSupportDirectory().timeout(const Duration(seconds:1));fallbackArt=File('${dir.path}/wavedrive_brand.webp').uri;}catch(_){}
+  // Native provider supplies packaged fallback artwork immediately. Do not
+  // delay the media-service handshake waiting for artwork file writes.
+  unawaited(prepareBrandArtwork());
   final session=await AudioSession.instance;
   await session.configure(const AudioSessionConfiguration.music());
   radio=await AudioService.init(builder:()=>RadioHandler(session:session,fallbackArt:fallbackArt),config:const AudioServiceConfig(androidNotificationChannelId:'com.wavedrive.radio.media',androidNotificationChannelName:'WaveDrive media playback',androidNotificationIcon:'drawable/ic_wavedrive_notification',androidNotificationClickStartsActivity:true,androidNotificationOngoing:false,androidStopForegroundOnPause:false));
+  unawaited(radio.initializeCar());
   runApp(const MaterialApp(debugShowCheckedModeBanner:false,home:WaveSplash()));
 }
 class WaveSplash extends StatefulWidget {
@@ -119,7 +125,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
   StreamSubscription<MediaItem?>? mediaSub;
   StreamSubscription<int>? historySub;
-  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){final next=radio.station(m),old=current;if(old==null||old.id!=next.id||old.name!=next.name||old.url!=next.url||old.logo!=next.logo||old.country!=next.country||old.codec!=next.codec||old.bitrate!=next.bitrate){setState(()=>current=next);}}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});}
+  StreamSubscription<List<Station>?>? favoritesSub;
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);init();mediaSub=radio.mediaItem.listen((m){if(m!=null&&mounted){final next=radio.station(m),old=current;if(old==null||old.id!=next.id||old.name!=next.name||old.url!=next.url||old.logo!=next.logo||old.country!=next.country||old.codec!=next.codec||old.bitrate!=next.bitrate){setState(()=>current=next);}}});historySub=radio.historyChanged.listen((_) {radio.stored('recent').then((v){if(mounted)setState(()=>recent=v);});});favoritesSub=radio.favoritesChanged.listen((v){if(v!=null&&mounted)setState(()=>favorites=List.of(v));});}
   bool _preferencesReady=false,_phoneStartupDone=false;
   bool autoResume=false;
   String appearanceMode='dark';
@@ -214,10 +221,10 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     finally{_batteryDialogOpen=false;}
   }
   Future<void> save(){
-    final snapshot=jsonEncode(favorites.map((s)=>s.toJson()).toList()),language=lang;
+    final language=lang;
     return _prefsWrites.run(()async{
       final p=await SharedPreferences.getInstance();
-      await p.setString('favorites',snapshot);await p.setString('language',language);
+      await p.setString('language',language);await radio.setCarLanguage(language);
       radio.refreshChildren('favorites');
       for(final name in favoriteGroups.keys)radio.refreshChildren('favgroup:'+name);
     });
@@ -238,11 +245,11 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     setState((){current=s;error='';});
     try {
       final list=tab==1?(selectedGroup==null?favorites:favorites.where((x)=>favoriteGroups[selectedGroup]?.contains(x.id)==true).toList()):tab==2?recent:stations;
-      await radio.select(s,list.any((x)=>x.id==s.id)?list:[s,...list]);
+      await radio.select(s,list.any((x)=>x.id==s.id)?list:[s,...list],group:tab==1?(selectedGroup==null?'favorites':'favgroup:$selectedGroup'):tab==2?'recent':null);
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();query.dispose();_songHistoryQuery.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();favoritesSub?.cancel();query.dispose();_songHistoryQuery.dispose();super.dispose();}
   Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,cacheWidth:(size*3).round(),cacheHeight:(size*3).round(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
   String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
   final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
@@ -354,6 +361,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           ListTile(leading:Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
           ListTile(leading:Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
           ListTile(leading:Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
+          ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Car presets','Bilfavoriter','Auto stanice')),subtitle:Text(tr('Choose up to 10 favorites for Android Auto','Välj upp till 10 favoriter för Android Auto','Odaberi do 10 favorita za Android Auto')),onTap:carPresetsPage),
           ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
           ListTile(leading:Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
           ListTile(leading:Icon(Icons.bar_chart,color:cyan),title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),onTap:listeningStatisticsPage),
@@ -469,7 +477,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           if(loading&&tab==0)const SliverToBoxAdapter(child:LinearProgressIndicator()),
           if(tab==0&&!loading&&error.isEmpty&&stations.isEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(tr('No stations found','Inga stationer hittades','Nema pronađenih stanica')))),
           if(error.isNotEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(error))),
-          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:(){setState((){if(liked){favorites.removeWhere((x)=>x.id==s.id);}else{favorites.add(s);}});save();}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
+          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:()async{try{await radio.setFavorite(s,!liked);}catch(_){if(mounted)_notice(tr('Could not save favorite','Kunde inte spara favorit','Favorit nije spremljen'));}}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
         ])),
         if(current!=null) Container(margin:const EdgeInsets.fromLTRB(12,4,12,8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:miniPanel,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(tr('NOW PLAYING','SPELAS NU','TRENUTNO SVIRA'),style:TextStyle(color:cyan,fontSize:10,letterSpacing:1.5)),

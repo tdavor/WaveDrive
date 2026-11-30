@@ -71,3 +71,19 @@ Record snapshots locally and repeat for 1.2.1. Battery level and charge counter 
 | Phone locked or Android Auto connected during call | Media session remains available for focus gain; verify on device |
 
 Unit tests cover resume-intent policy, not the Android telephony or audio-focus implementation. Verify real calls and navigation on a physical Android device; actual live delay also depends on the station's stream format and server.
+
+## Android Auto Experience (1.2.5)
+
+| Scenario | Expected result |
+|---|---|
+| Reboot phone; connect car without opening phone app | Media root and presets appear; selecting a station starts live audio without launching phone UI |
+| Add, reorder and remove ten car presets | Car list matches phone order; removed favorites disappear from presets |
+| Same station in favorites, presets and a country | Each selection creates the queue from that exact browse folder |
+| Skip previous/next and choose queue entry | Only the active queue is used; wrapping follows order |
+| Add/remove favorite using car custom action | Phone and car favorites update; stale action for another station is ignored |
+| Tunnel / airplane mode / Wi-Fi to mobile | No repeated network loads when offline; recovery uses a fresh live stream; a healthy stream is not interrupted by a network-type event |
+| Extended network outage | Previously working stream retries at bounded frequency while requested; manual stop cancels retry |
+| Missing, large or slow station logo | Fallback displays, playing artwork gets priority, cache remains bounded |
+| Artist - title and title-only metadata | Display accurate provided values without inventing an artist; queue retains station titles |
+
+Unit tests cover preset normalization, scoped IDs and metadata parsing. Android Auto UI layout and custom action placement are host-controlled; cold start, actual car buttons and network transitions must be verified on a real device or Desktop Head Unit. A passed APK build does not prove car compatibility.

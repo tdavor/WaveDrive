@@ -1,7 +1,7 @@
 name: Validate Android pull request
 on:
   push:
-    branches: [smart-live-resume-124]
+    branches: [android-auto-125]
   pull_request:
     branches: [main]
     paths-ignore:

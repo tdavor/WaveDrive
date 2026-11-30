@@ -13,7 +13,7 @@ class CarArtwork {
   final Uri? fallback;
   final _pending=<String,Future<bool>>{};
   final _failed=<String,DateTime>{};
-  final _jobs=<Future<void> Function()>[];
+  final _jobs=<({String key,Future<void> Function() run})>[];
   final _disk=SerialCommands();
   final _files=<String,FileStat>{};
   bool _indexed=false;
@@ -29,12 +29,12 @@ class CarArtwork {
     var hash=2166136261;
     for(final byte in utf8.encode(s.logo.trim())){hash=((hash^byte)*16777619)&0xffffffff;}
     final id=base64Url.encode(utf8.encode(s.id)).replaceAll('=','');
-    return id.isEmpty?'':'${id}_${hash.toRadixString(16)}';
+    return id.isEmpty?'':'${id}_${hash.toRadixString(16)}_v2';
   }
   Uri get logo=>Uri(scheme:'content',host:_authority,path:'/logo');
   Uri uri(Station s){
     final key=cacheKey(s);
-    return key.isEmpty||key.length>180?logo:Uri(scheme:'content',host:_authority,path:'/$key',queryParameters:{'v':_file(s)?.existsSync()==true?'1':'0'});
+    return key.isEmpty||key.length>180||_file(s)?.existsSync()!=true?logo:Uri(scheme:'content',host:_authority,path:'/$key',queryParameters:{'v':'1'});
   }
   File? _file(Station s){
     final dir=_directory,key=cacheKey(s);
@@ -42,7 +42,9 @@ class CarArtwork {
   }
   String? localPath(Station s){
     final file=_file(s);
-    return file!=null&&file.existsSync()?file.path:fallback?.toFilePath();
+    if(file!=null&&file.existsSync())return file.path;
+    final fallbackFile=fallback==null||fallback!.scheme!='file'?null:File.fromUri(fallback!);
+    return fallbackFile?.existsSync()==true?fallbackFile!.path:null;
   }
   Future<void> maintain()=>_disk.run(_prune);
   Future<void> _prune()async{
@@ -71,17 +73,21 @@ class CarArtwork {
       }catch(_){}
     }
   }
-  Future<bool> prepare(Station s){
+  Future<bool> prepare(Station s,{bool priority=false}){
     final file=_file(s),url=Uri.tryParse(s.logo.trim()),key=cacheKey(s);
     if(file==null||url==null||!['http','https'].contains(url.scheme)||url.host.isEmpty||file.existsSync())return Future.value(false);
     final failure=_failed[key];
     if(failure!=null&&DateTime.now().difference(failure)<const Duration(minutes:10))return Future.value(false);
     _failed.remove(key);
-    final existing=_pending[key];if(existing!=null)return existing;
+    final existing=_pending[key];
+    if(existing!=null){
+      if(priority){final i=_jobs.indexWhere((job)=>job.key==key);if(i>0)_jobs.insert(0,_jobs.removeAt(i));}
+      return existing;
+    }
     if(_jobs.length>=maxQueued)return Future.value(false);
     final completer=Completer<bool>();
     _pending[key]=completer.future;
-    _jobs.add(() async {
+    Future<void> job() async {
       bool changed=false;
       try{changed=await _download(url,file);}
       catch(e){debugPrint('WaveDrive artwork unavailable');}
@@ -93,14 +99,15 @@ class CarArtwork {
         _pending.remove(key);
         completer.complete(changed);
       }
-    });
+    }
+    if(priority){_jobs.insert(0,(key:key,run:job));}else{_jobs.add((key:key,run:job));}
     _pump();
     return completer.future;
   }
   void _pump(){
     while(_running<6&&_jobs.isNotEmpty){
       final job=_jobs.removeAt(0);_running++;
-      unawaited(job().whenComplete((){_running--;_pump();}));
+      unawaited(job.run().whenComplete((){_running--;_pump();}));
     }
   }
   Future<bool> _download(Uri url,File file) async {
@@ -120,8 +127,8 @@ class CarArtwork {
         final descriptor=await ui.ImageDescriptor.encoded(buffer);
         try{
           if(descriptor.width<=0||descriptor.height<=0||descriptor.width>4096||descriptor.height>4096||descriptor.width*descriptor.height>8000000)return false;
-          final scale=256/(descriptor.width>descriptor.height?descriptor.width:descriptor.height);
-          final codec=await descriptor.instantiateCodec(targetWidth:(descriptor.width*scale).round().clamp(1,256).toInt(),targetHeight:(descriptor.height*scale).round().clamp(1,256).toInt());
+          final scale=(384/(descriptor.width>descriptor.height?descriptor.width:descriptor.height)).clamp(0.0,1.0);
+          final codec=await descriptor.instantiateCodec(targetWidth:(descriptor.width*scale).round().clamp(1,384).toInt(),targetHeight:(descriptor.height*scale).round().clamp(1,256).toInt());
           try{
             final frame=await codec.getNextFrame();
             try{
