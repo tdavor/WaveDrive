@@ -15,12 +15,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audio_session/audio_session.dart';
 import 'radio_api.dart';
 import 'car_media.dart';
+import 'admob_footer.dart';
 
 part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.7';
+const appVersion='1.2.8';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -322,6 +323,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(routeContext)=>StatefulBuilder(builder:(ctx,refresh){
       return Theme(data:radioTheme,child:Scaffold(
         appBar:AppBar(title:Text(tr('Settings','Inställningar','Postavke'))),
+      bottomNavigationBar:const WaveAdFooter(),
         body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
           Text(tr('Playback','Uppspelning','Reprodukcija'),style:TextStyle(color:cyan,fontWeight:FontWeight.bold)),
           StreamBuilder<DateTime?>(stream:radio.sleepDeadline,initialData:radio.sleepDeadline.value,builder:(context,snapshot){
@@ -390,6 +392,16 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
               if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not open link','Kunde inte öppna länken','Poveznica se ne može otvoriti'))));
             },
           ),
+          if(waveAdsEnabled)ValueListenableBuilder<bool>(
+            valueListenable:waveAds.privacyRequired,builder:(ctx,required,_)=>required?ListTile(
+              leading:Icon(Icons.privacy_tip_outlined,color:cyan),
+              title:Text(tr('Ad privacy choices','Integritetsval för annonser','Privatnost oglasa')),
+              onTap:()async{
+                final ok=await waveAds.showPrivacyOptions();
+                if(!ok&&ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Privacy options unavailable','Integritetsval är inte tillgängliga','Postavke privatnosti nisu dostupne'))));
+              },
+            ):const SizedBox.shrink(),
+          ),
           ListTile(leading:Icon(Icons.privacy_tip_outlined,color:cyan),title:Text(tr('Privacy policy','Integritetspolicy','Pravila privatnosti')),trailing:const Icon(Icons.open_in_new),onTap:() async {
             try{if(await launchUrl(Uri.parse(privacyUrl),mode:LaunchMode.externalApplication))return;}catch(_){}
             if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not open link','Kunde inte öppna länken','Poveznica se ne može otvoriti'))));
@@ -416,6 +428,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     else if(selected!=null&&!radio.playbackState.value.playing){unawaited(radio.play());}
     Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>Theme(data:radioTheme,child:Scaffold(
       appBar:AppBar(backgroundColor:background,title:Text(tr('Now playing','Spelas nu','Trenutno svira'))),
+      bottomNavigationBar:const WaveAdFooter(),
       body:SafeArea(child:StreamBuilder<MediaItem?>(stream:radio.mediaItem,initialData:radio.mediaItem.value,builder:(context,snapshot){
         final m=snapshot.data;
         final s=m==null?selected??current:radio.station(m);
@@ -485,7 +498,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           Row(children:[InkWell(onTap:()=>openPlayer(),child:artwork(current!,size:48)),const SizedBox(width:10),Expanded(child:InkWell(onTap:()=>openPlayer(),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(current!.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),StreamBuilder<String?>(stream:radio.nowPlaying,initialData:radio.nowPlaying.value,builder:(context,snapshot)=>Text(snapshot.data??current!.country,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:12)))]))),IconButton(onPressed:()=>skip(-1),icon:const Icon(Icons.skip_previous)),StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,snapshot)=>IconButton(icon:Icon(snapshot.data?.playing==true?Icons.pause_circle_filled:Icons.play_circle_filled,color:cyan,size:36),onPressed:(){if(radio.playbackState.value.playing){radio.pause();}else{radio.play();}})),IconButton(onPressed:()=>skip(1),icon:const Icon(Icons.skip_next))])
         ]))
       ])),
-      bottomNavigationBar:NavigationBar(backgroundColor:panel,indicatorColor:appearanceMode=='dark'&&accentIndex==0?const Color(0xff29475a):cyan.withValues(alpha:.22),selectedIndex:tab,onDestinationSelected:selectTab,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr('Home','Hem','Početna')),NavigationDestination(icon:const Icon(Icons.favorite_border),label:tr('Favorites','Favoriter','Omiljene')),NavigationDestination(icon:const Icon(Icons.history),label:tr('Recent','Senaste','Nedavno')),NavigationDestination(icon:const Icon(Icons.queue_music),label:tr('Song history','Låthistorik','Povijest pjesama'))])
+      bottomNavigationBar:WaveAdFooter(navigation:NavigationBar(backgroundColor:panel,indicatorColor:appearanceMode=='dark'&&accentIndex==0?const Color(0xff29475a):cyan.withValues(alpha:.22),selectedIndex:tab,onDestinationSelected:selectTab,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr('Home','Hem','Početna')),NavigationDestination(icon:const Icon(Icons.favorite_border),label:tr('Favorites','Favoriter','Omiljene')),NavigationDestination(icon:const Icon(Icons.history),label:tr('Recent','Senaste','Nedavno')),NavigationDestination(icon:const Icon(Icons.queue_music),label:tr('Song history','Låthistorik','Povijest pjesama'))]))
     ));
   }
 }
