@@ -93,6 +93,40 @@ g.write_text(gradle)
 PY
 python3 scripts/generate_branding.py
 flutter pub get
+# google_mobile_ads 6.0.0 uses the removed Gradle configurations.all property.
+# Backport the upstream configurations.any implementation without upgrading the SDK.
+python3 - <<'PYADS'
+import json
+from pathlib import Path
+from urllib.parse import urljoin, urlparse, unquote
+config = Path('.dart_tool/package_config.json').resolve()
+package = next(p for p in json.loads(config.read_text())['packages'] if p['name'] == 'google_mobile_ads')
+root = Path(unquote(urlparse(urljoin(config.as_uri(), package['rootUri'])).path))
+source = root / 'android/build.gradle'
+code = source.read_text()
+old = '''    def containsEmbeddingDependencies = false
+    for (def configuration : configurations.all) {
+        for (def dependency : configuration.dependencies) {
+            if (dependency.group == 'io.flutter' &&
+                    dependency.name.startsWith('flutter_embedding') &&
+                    dependency.isTransitive()) {
+                containsEmbeddingDependencies = true
+                break
+            }
+        }
+    }'''
+new = '''    def containsEmbeddingDependencies = configurations.any { configuration ->
+        configuration.dependencies.any { dependency ->
+            dependency.group == 'io.flutter' &&
+                    dependency.name.startsWith('flutter_embedding') &&
+                    (dependency instanceof org.gradle.api.artifacts.ModuleDependency && dependency.isTransitive())
+        }
+    }'''
+if new not in code:
+    assert code.count(old) == 1, 'Unexpected google_mobile_ads Gradle source'
+    source.write_text(code.replace(old, new, 1))
+print('Applied Google Mobile Ads Gradle compatibility fix')
+PYADS
 # just_audio 0.9.x does not expose ExoPlayer's network wake mode in Dart.
 # Enable it on the resolved Android player; ExoPlayer releases both locks on pause/stop.
 python3 - <<'PY'
