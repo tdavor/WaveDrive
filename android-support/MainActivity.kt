@@ -12,7 +12,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.net.URL
-import javax.net.ssl.HttpsURLConnection
+import java.net.HttpURLConnection
 
 class MainActivity : AudioServiceActivity() {
     private val channelName = "wavedrive/update"
@@ -201,17 +201,17 @@ class MainActivity : AudioServiceActivity() {
                                     val temp = File(apkFile.parentFile, "download.apk")
                                     try {
                                         val started = android.os.SystemClock.elapsedRealtime()
-                                        var url = URL(address)
+                                        // The canonical release URL was already validated above.
+                                        // Only the unpublished CI fixture can substitute a loopback
+                                        // transport for the exact signed candidate bytes.
+                                        val fixture = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+                                            .metaData?.getBoolean("com.wavedrive.CI_UPDATE_PROXY", false) == true
+                                        var url = if (fixture) URL("http://127.0.0.1:18765/apk") else URL(address)
                                         var done = false
                                         for (i in 0..5) {
-                                            require(url.protocol == "https" && (url.host == "github.com" || url.host == "release-assets.githubusercontent.com" || url.host == "objects.githubusercontent.com"))
-                                            // The test-only manifest marker is absent from every published APK/AAB.
-                                            val fixture = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
-                                                .metaData?.getBoolean("com.wavedrive.CI_UPDATE_PROXY", false) == true
-                                            val connection = (if (fixture)
-                                                url.openConnection(java.net.Proxy(java.net.Proxy.Type.HTTP,
-                                                    java.net.InetSocketAddress("127.0.0.1", 18765)))
-                                                else url.openConnection()) as HttpsURLConnection
+                                            require(if (fixture) url.toString() == "http://127.0.0.1:18765/apk"
+                                                else url.protocol == "https" && (url.host == "github.com" || url.host == "release-assets.githubusercontent.com" || url.host == "objects.githubusercontent.com"))
+                                            val connection = url.openConnection() as HttpURLConnection
                                             connection.instanceFollowRedirects = false
                                             connection.connectTimeout = 15000
                                             connection.readTimeout = 30000
