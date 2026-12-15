@@ -210,7 +210,7 @@ if [[ "${WAVEDRIVE_ADMOB_TEST:-0}" == "1" ]]; then
 fi
 flutter build apk --release --split-per-abi --dart-define="WAVEDRIVE_BANNER_ID=$banner_id"
 
-# CI exercises the new updater against a real, already-published release.
+# CI exercises the updater against the exact signed release candidate.
 # Compile the same code as an older, ad-free fixture; never publish this APK.
 if [[ "${BUILD_UPDATE_FIXTURE:-0}" == "1" ]]; then
   stage="$(mktemp -d)"
@@ -224,7 +224,7 @@ s=p.read_text()
 assert s.count('</application>') == 1
 p.write_text(s.replace('</application>', '<meta-data android:name="com.wavedrive.CI_UPDATE_PROXY" android:value="true"/></application>'))
 PYFIXTURE
-  flutter build apk --release --split-per-abi --target-platform android-x64 --build-name=1.2.8 --build-number=30 --dart-define=WAVEDRIVE_APP_VERSION=1.2.8 --dart-define=WAVEDRIVE_UPDATE_FIXTURE=true --dart-define=WAVEDRIVE_BANNER_ID=
+  flutter build apk --release --split-per-abi --target-platform android-x64 --build-name=1.2.9 --build-number=31 --dart-define=WAVEDRIVE_APP_VERSION=1.2.9 --dart-define=WAVEDRIVE_UPDATE_FIXTURE=true --dart-define=WAVEDRIVE_BANNER_ID=
   mkdir -p build/update-fixture
   cp build/app/outputs/flutter-apk/app-x86_64-release.apk build/update-fixture/update-fixture.apk
   cp "$stage"/app-*-release.apk build/app/outputs/flutter-apk/

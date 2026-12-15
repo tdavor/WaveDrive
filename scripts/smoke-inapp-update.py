@@ -1,9 +1,8 @@
-"""Exercise the new updater against published v1.2.9 using an older signed CI fixture.
-The fixture has ads disabled; the installed update is never opened online.
+"""Exercise the updater against the exact signed v1.2.10 release candidate.
+Only the unpublished fixture uses loopback transport. No credentials enter the APK.
 """
 import re
-import http.client
-from update_connect_proxy import start_proxy
+from update_candidate_server import start_server
 from pathlib import Path
 import subprocess
 import time
@@ -63,25 +62,14 @@ def tap_label(labels, seconds=100):
         time.sleep(1)
     raise RuntimeError("UI button not found: " + repr(labels))
 
-proxy = start_proxy()
+server = start_server(Path("candidate/app-x86_64-release.apk"))
 try:
-    # First prove the runner can tunnel to the public GitHub API using real TLS.
-    connection = http.client.HTTPSConnection("127.0.0.1", 18765, timeout=30)
-    connection.set_tunnel("api.github.com", 443)
-    try:
-        connection.request("GET", "/repos/tdavor/WaveDrive/releases?per_page=30", headers={"User-Agent": "WaveDrive-CI", "Accept": "application/vnd.github+json"})
-        response = connection.getresponse()
-        assert response.status == 200, f"Runner GitHub API preflight HTTP {response.status}"
-        response.read()
-        print("Runner HTTPS tunnel preflight succeeded", flush=True)
-    finally:
-        connection.close()
     print(adb("reverse", "tcp:18765", "tcp:18765"), flush=True)
     adb("shell", "svc", "wifi", "enable")
     adb("shell", "svc", "data", "enable")
     adb("shell", "input", "keyevent", "82")
     print(adb("install", "fixture/update-fixture.apk", timeout=90), flush=True)
-    assert version() and version().group(1) == "1.2.8"
+    assert version() and version().group(1) == "1.2.9"
     # Pregrant only the install-source setting to focus this regression test
     # on the in-app download, verified APK and PackageInstaller callback.
     adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
@@ -90,7 +78,7 @@ try:
     # CI fixture bypasses unrelated startup dialogs, but displays the same
     # actual update approval dialog as the production app.
     tap_label({"Update now"}, seconds=150)
-    # Android installer is reached only after the actual GitHub download,
+    # Android installer is reached only after the actual candidate download,
     # checksum, package, version and signing-certificate verification.
     tap_label({"Update", "Install"}, seconds=360)
     # Do not open the production ad-enabled application on the network.
@@ -99,15 +87,16 @@ try:
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         current = version()
-        if current and current.group(1) == "1.2.9":
-            print("In-app update from fixture 1.2.8 to published 1.2.9 succeeded", flush=True)
+        if current and current.group(1) == "1.2.10":
+            assert server.apk_requests > 0, "Candidate was not downloaded through the updater"
+            print("In-app update from fixture 1.2.9 to exact signed candidate 1.2.10 succeeded", flush=True)
             break
         time.sleep(2)
     else:
         raise RuntimeError("Android did not install the verified APK")
 finally:
-    proxy.shutdown()
-    proxy.server_close()
+    server.shutdown()
+    server.server_close()
     adb("reverse", "--remove", "tcp:18765", check=False)
     try:
         capture_diagnostics()
