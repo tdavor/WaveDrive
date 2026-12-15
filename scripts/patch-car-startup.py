@@ -21,6 +21,76 @@ def change(path, edits):
     path.write_text(code)
 
 change(java / 'AudioService.java', [
+    ('''        flutterEngine = AudioServicePlugin.getFlutterEngine(this);
+        System.out.println("flutterEngine warmed up");''',
+     '''        // Discovery must not block on Flutter VM startup. Root browsing
+        // is native; initialize the shared engine only when needed.
+        android.util.Log.i("WaveDriveCar", "Media service ready for discovery");'''),
+    ('    @Override\n    public int onStartCommand(final Intent intent, int flags, int startId) {',
+     '''    private boolean ensureWaveDriveEngine() {
+        // The Activity and car must use the same engine and handler. Rebind
+        // the listener if the service was recreated while the engine survived.
+        try {
+            flutterEngine = AudioServicePlugin.getFlutterEngine(this);
+            return AudioServicePlugin.attachWaveDriveServiceListener();
+        } catch (RuntimeException e) {
+            android.util.Log.e("WaveDriveCar", "Unable to initialize audio engine", e);
+            return false;
+        }
+    }
+
+    @Override
+    public int onStartCommand(final Intent intent, int flags, int startId) {'''),
+    ('''        if (listener == null) {
+            result.sendResult(new ArrayList<>());
+            return;
+        }
+        listener.onLoadChildren(parentMediaId, result, options);''',
+     '''        if (!ensureWaveDriveEngine()) {
+            result.sendResult(new ArrayList<>());
+            return;
+        }
+        listener.onLoadChildren(parentMediaId, result, options);'''),
+    ('''        if (listener == null) {
+            result.sendResult(null);
+            return;
+        }
+        listener.onLoadItem(itemId, result);''',
+     '''        if (!ensureWaveDriveEngine()) {
+            result.sendResult(null);
+            return;
+        }
+        listener.onLoadItem(itemId, result);'''),
+    ('''        if (listener == null) {
+            result.sendResult(new ArrayList<>());
+            return;
+        }
+        listener.onSearch(query, extras, result);''',
+     '''        if (!ensureWaveDriveEngine()) {
+            result.sendResult(new ArrayList<>());
+            return;
+        }
+        listener.onSearch(query, extras, result);'''),
+    ('''        public void onPlay() {
+            if (listener == null) return;''',
+     '''        public void onPlay() {
+            if (!ensureWaveDriveEngine()) return;'''),
+    ('''        public void onPlayFromMediaId(final String mediaId, final Bundle extras) {
+            if (listener == null) return;''',
+     '''        public void onPlayFromMediaId(final String mediaId, final Bundle extras) {
+            if (!ensureWaveDriveEngine()) return;'''),
+    ('''        public void onPrepare() {
+            if (listener == null) return;''',
+     '''        public void onPrepare() {
+            if (!ensureWaveDriveEngine()) return;'''),
+    ('''        public void onPrepareFromMediaId(String mediaId, Bundle extras) {
+            if (listener == null) return;''',
+     '''        public void onPrepareFromMediaId(String mediaId, Bundle extras) {
+            if (!ensureWaveDriveEngine()) return;'''),
+    ('''        public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
+            if (listener == null) return false;''',
+     '''        public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
+            if (!ensureWaveDriveEngine()) return false;'''),
     ('final int cacheSize = maxMemory / 8;', 'final int cacheSize = Math.min(maxMemory / 8, 16 * 1024);'),
     ('public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {',
      '''public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
@@ -77,6 +147,14 @@ change(java / 'AudioService.java', [
      'builder.setContentIntent(contentIntent);'),
 ])
 change(java / 'AudioServicePlugin.java', [
+    ('''    private static final String CHANNEL_CLIENT = "com.ryanheise.audio_service.client.methods";''',
+     '''    static boolean attachWaveDriveServiceListener() {
+        if (audioHandlerInterface == null) return false;
+        AudioService.init(audioHandlerInterface);
+        return true;
+    }
+
+    private static final String CHANNEL_CLIENT = "com.ryanheise.audio_service.client.methods";'''),
     ('''            flutterEngine.getDartExecutor().executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault());
             FlutterEngineCache.getInstance().put(flutterEngineId, flutterEngine);''',
      '''            // Publish the shared engine before starting its Dart entrypoint.
@@ -88,4 +166,4 @@ change(java / 'AudioServicePlugin.java', [
             flutterReady = false;
             disconnect();'''),
 ])
-print('Applied WaveDrive Android Auto cold-start fixes')
+print('Applied WaveDrive native discovery and lazy shared audio engine fixes')
