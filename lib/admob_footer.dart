@@ -137,7 +137,7 @@ class _WaveAdFooterState extends State<WaveAdFooter> with WidgetsBindingObserver
       if (active)
         ValueListenableBuilder<bool>(
           valueListenable: waveAds.ready,
-          builder: (_, ready, _) => ready
+          builder: (context, ready, child) => ready
               ? _BannerSlot(bottomSafeArea: widget.navigation == null)
               : const SizedBox.shrink(),
         ),
