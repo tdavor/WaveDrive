@@ -1,4 +1,4 @@
-"""Exercise the new updater against published v1.2.8 using an older signed CI fixture.
+"""Exercise the new updater against published v1.2.9 using an older signed CI fixture.
 The fixture has ads disabled; the installed update is never opened online.
 """
 import re
@@ -81,7 +81,7 @@ try:
     adb("shell", "svc", "data", "enable")
     adb("shell", "input", "keyevent", "82")
     print(adb("install", "fixture/update-fixture.apk", timeout=90), flush=True)
-    assert version() and version().group(1) == "1.2.7"
+    assert version() and version().group(1) == "1.2.8"
     # Pregrant only the install-source setting to focus this regression test
     # on the in-app download, verified APK and PackageInstaller callback.
     adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
@@ -99,8 +99,8 @@ try:
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         current = version()
-        if current and current.group(1) == "1.2.8":
-            print("In-app update from fixture 1.2.7 to published 1.2.8 succeeded", flush=True)
+        if current and current.group(1) == "1.2.9":
+            print("In-app update from fixture 1.2.8 to published 1.2.9 succeeded", flush=True)
             break
         time.sleep(2)
     else:

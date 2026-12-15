@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'radio_handler.dart';
 import 'release_notes.dart';
 import 'listening_store.dart';
+import 'favorite_songs.dart';
 import 'serial_commands.dart';
 import 'update_service.dart';
 import 'package:audio_service/audio_service.dart';
@@ -21,7 +22,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.9');
+const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.10');
 // Only the unpublished, ad-free CI fixture uses this mode.
 const updateTestFixture=bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE',defaultValue:false);
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
@@ -103,6 +104,10 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   List<Map<String,dynamic>> _songHistoryRows=[];
   bool _songHistoryLoading=false;
   int _songHistoryRequest=0;
+  final _favoriteSongs=ValueNotifier<List<FavoriteSong>>([]);
+  final _favoriteSongWrites=SerialCommands();
+  bool _favoriteSongsReady=false,_showFavoriteSongs=false;
+  String _favoriteSongsSort='newest';
   void selectTab(int index){
     if(index==0){
       FocusManager.instance.primaryFocus?.unfocus();
@@ -185,6 +190,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       return result;
     }
     if(!mounted)return;
+    _favoriteSongs.value=FavoriteSongsStore.read(p);
+    _favoriteSongsReady=true;
     setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.get('language') is String?p.get('language') as String:'en';autoResume=p.get('auto_resume')==true;
       final mode=p.get('appearance_mode')??'dark';appearanceMode=['dark','black','light','system'].contains(mode)?mode as String:'dark';
       accentIndex=(p.get('appearance_accent') is int?p.get('appearance_accent') as int:0).clamp(0,accentPalette.length-1).toInt();
@@ -265,7 +272,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       final updated=await radio.stored('recent');if(mounted)setState(()=>recent=updated);
     }catch(_){if(mounted&&current==s)setState(()=>error=tr('Stream unavailable','Strömmen är otillgänglig','Stream nije dostupan'));}
   }
-  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();favoritesSub?.cancel();query.dispose();_songHistoryQuery.dispose();super.dispose();}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();favoritesSub?.cancel();query.dispose();_songHistoryQuery.dispose();_favoriteSongs.dispose();super.dispose();}
   Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,cacheWidth:(size*3).round(),cacheHeight:(size*3).round(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
   String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
   final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
@@ -511,7 +518,8 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
         final m=snapshot.data;
         final s=m==null?selected??current:radio.station(m);
         if(s==null)return const SizedBox.shrink();
-        final song=m!=null&&m.title!=s.name?m.title:null;
+        final raw=m?.extras?['trackText'];
+        final song=raw is String&&FavoriteSong.validTitle(raw,s.name)?raw:null;
         return LayoutBuilder(builder:(context,limits)=>SingleChildScrollView(padding:const EdgeInsets.all(24),child:ConstrainedBox(constraints:BoxConstraints(minHeight:limits.maxHeight>48?limits.maxHeight-48:0),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
           Row(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.circle,color:cyan,size:9),SizedBox(width:6),Text('LIVE',style:TextStyle(color:cyan,letterSpacing:2,fontWeight:FontWeight.bold))]),
           const SizedBox(height:28),
@@ -521,7 +529,10 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           const SizedBox(height:6),Text(s.country,style:TextStyle(color:muted)),
           TextButton.icon(onPressed:()=>streamInfo(s),icon:const Icon(Icons.info_outline,size:18),label:Text(tr('Stream information','Ströminformation','Informacije o streamu'))),
           const SizedBox(height:24),
-          Text(song??tr('Song information unavailable','Låtinformation saknas','Podaci o pjesmi nisu dostupni'),textAlign:TextAlign.center,style:TextStyle(fontSize:20,color:song==null?muted:cyan,fontWeight:FontWeight.w600)),
+          Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+            Flexible(child:Text(song??tr('Song information unavailable','Låtinformation saknas','Podaci o pjesmi nisu dostupni'),textAlign:TextAlign.center,style:TextStyle(fontSize:20,color:song==null?muted:cyan,fontWeight:FontWeight.w600))),
+            if(song!=null)_favoriteSongButton(song,s.name),
+          ]),
           const SizedBox(height:28),
           StreamBuilder<PlaybackState>(stream:radio.playbackState,initialData:radio.playbackState.value,builder:(context,state){
             final playing=state.data?.playing??false;

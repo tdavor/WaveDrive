@@ -93,6 +93,7 @@ Radio alarm configuration · What's New – recent release history
 ### Song History & Listening Statistics
 - Dedicated Song history tab in the bottom navigation, with broadcaster-provided track metadata, station name and timestamp.
 - Search recorded songs and open YouTube or Spotify searches.
+- Save favorite songs from the full-screen player or history; search, sort, share, and keep them independently of listening history.
 - Listening time by day, month and most listened stations.
 - Clear song history and statistics separately.
 
@@ -133,7 +134,7 @@ Radio alarm configuration · What's New – recent release history
 ### Privacy & Accessibility
 - No registration or user account required.
 - No subscription fees.
-- No developer-integrated advertising or analytics SDKs.
+- Configured builds display Google AdMob footer banners with privacy choices. No ads in Android Auto or Driving Mode; no separate developer analytics SDK.
 - Favorites, preferences, and playback history stored locally.
 - No paid backend services.
 - Independent radio broadcasts may contain advertising.
@@ -161,7 +162,7 @@ The latest Android APK and Android App Bundle are available through GitHub Relea
 
 WaveDrive is an independent project developed by **Kutija**.
 
-The application is completely free and supported by voluntary donations. If you enjoy using WaveDrive and would like to support its continued development, consider buying me a coffee.
+The application is free, supported by voluntary donations and configured banner advertising. If you enjoy using WaveDrive and would like to support its continued development, consider buying me a coffee.
 
 [☕ Buy Me a Coffee](https://buymeacoffee.com/wjkrddbhyx)
 

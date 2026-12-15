@@ -46,39 +46,100 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     }
   }
 
-  Widget songHistoryBody(){
-    final filter=_songHistoryFilter.toLowerCase();
-    final visible=_songHistoryRows.where((r)=>('${r['title']} ${r['station']}').toLowerCase().contains(filter)).toList();
-    return Column(children:[
-      Padding(padding:const EdgeInsets.fromLTRB(16,8,8,4),child:Row(children:[
-        Expanded(child:Text(tr('Song history','Låthistorik','Povijest pjesama'),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold))),
-        IconButton(icon:const Icon(Icons.delete_sweep_outlined),tooltip:tr('Clear history','Rensa historik','Obriši povijest'),onPressed:_songHistoryLoading?null:()async{
-          if(!await _confirmClear(context)||!mounted)return;
-          final generation=++_songHistoryRequest;
-          refreshHome(()=>_songHistoryLoading=true);
-          try{
-            await radio.listening.clear(ListeningStore.songsKey);
-            if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryRows=[]);
-          }finally{
-            if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryLoading=false);
-          }
-        })
-      ])),
-      Padding(padding:const EdgeInsets.all(12),child:TextField(controller:_songHistoryQuery,onChanged:(value)=>refreshHome(()=>_songHistoryFilter=value),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr('Search songs or stations','Sök låtar eller stationer','Traži pjesme ili stanice')))),
-      if(_songHistoryLoading)const LinearProgressIndicator(),
-      if(!_songHistoryLoading&&visible.isEmpty)Padding(padding:const EdgeInsets.all(20),child:Text(tr('No recorded song information. Stations must provide track metadata.','Ingen sparad låtinformation. Stationen måste skicka låtdata.','Nema spremljenih podataka o pjesmama. Stanica mora slati informacije o pjesmi.'))),
-      Expanded(child:ListView.separated(itemCount:visible.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
-        final row=visible[i];
-        final title='${row['title']}';
-        final at=DateTime.tryParse('${row['at']}')?.toLocal();
-        final date=at==null?'': '${ListeningStore.dayKey(at)} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')}';
-        return ListTile(leading:Icon(Icons.music_note,color:cyan),title:Text(title),subtitle:Text('${row['station']} • $date'),trailing:PopupMenuButton<String>(
-          onSelected:(value)=>_externalSongSearch(title,value=='youtube'),
-          itemBuilder:(_)=>[PopupMenuItem(value:'youtube',child:Text(tr('Search YouTube','Sök på YouTube','Traži na YouTubeu'))),PopupMenuItem(value:'spotify',child:Text(tr('Search Spotify','Sök på Spotify','Traži na Spotifyju')))],
-        ));
-      })),
-    ]);
+  Future<void> _toggleFavoriteSong(String title,String station,{DateTime? discoveredAt}) async {
+    if(!_favoriteSongsReady||!FavoriteSong.validTitle(title,station))return;
+    try{
+      await _favoriteSongWrites.run(()async{
+        if(!mounted)return;
+        final now=DateTime.now();
+        final row=FavoriteSong(title.trim(),station,discoveredAt??now,now);
+        final next=FavoriteSongsStore.toggle(_favoriteSongs.value,row);
+        await FavoriteSongsStore.save(await SharedPreferences.getInstance(),next);
+        if(mounted)_favoriteSongs.value=next;
+      });
+    }catch(_){_notice(tr('Could not save song','Kunde inte spara låten','Pjesma nije spremljena'));}
   }
+  Widget _favoriteSongButton(String title,String station,{DateTime? at})=>ValueListenableBuilder<List<FavoriteSong>>(
+    valueListenable:_favoriteSongs,builder:(ctx,rows,_){
+      final liked=rows.any((s)=>s.key==FavoriteSong.keyOf(title));
+      return IconButton(
+        tooltip:liked?tr('Remove favorite song','Ta bort favoritlåt','Ukloni omiljenu pjesmu'):tr('Save favorite song','Spara favoritlåt','Spremi omiljenu pjesmu'),
+        icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?Colors.redAccent:muted),
+        onPressed:!_favoriteSongsReady?null:()=>_toggleFavoriteSong(title,station,discoveredAt:at),
+      );
+    },
+  );
+  Future<void> _shareSong(String title)async{
+    try{
+      await const MethodChannel('wavedrive/update').invokeMethod<bool>('shareSong',{'title':title});
+    }catch(_){_notice(tr('Could not share song','Kunde inte dela låten','Pjesma se ne može podijeliti'));}
+  }
+  Widget _songActions(String title,String station,DateTime? at)=>PopupMenuButton<String>(
+    onSelected:(value){
+      if(value=='share'){unawaited(_shareSong(title));}
+      else{unawaited(_externalSongSearch(title,value=='youtube'));}
+    },
+    itemBuilder:(_)=>[
+      PopupMenuItem(value:'youtube',child:Text(tr('Search YouTube','Sök på YouTube','Traži na YouTubeu'))),
+      PopupMenuItem(value:'spotify',child:Text(tr('Search Spotify','Sök på Spotify','Traži na Spotifyju'))),
+      PopupMenuItem(value:'share',child:Text(tr('Share song','Dela låt','Podijeli pjesmu'))),
+    ],
+  );
+  String _songDate(DateTime? value){
+    final at=value?.toLocal();
+    return at==null?'':'${ListeningStore.dayKey(at)} ${at.hour.toString().padLeft(2,'0')}:${at.minute.toString().padLeft(2,'0')}';
+  }
+  Widget songHistoryBody()=>ValueListenableBuilder<List<FavoriteSong>>(
+    valueListenable:_favoriteSongs,builder:(ctx,saved,_){
+      final filter=_songHistoryFilter.trim().toLowerCase();
+      final visible=_songHistoryRows.where((r)=>('${r['title']} ${r['station']}').toLowerCase().contains(filter)).toList();
+      final liked=saved.where((r)=>('${r.title} ${r.station}').toLowerCase().contains(filter)).toList();
+      liked.sort((a,b)=>_favoriteSongsSort=='title'?a.key.compareTo(b.key):_favoriteSongsSort=='oldest'?a.savedAt.compareTo(b.savedAt):b.savedAt.compareTo(a.savedAt));
+      return Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(12,8,8,4),child:Row(children:[
+          Expanded(child:Text(_showFavoriteSongs?tr('Favorite songs','Favoritlåtar','Omiljene pjesme'):tr('Song history','Låthistorik','Povijest pjesama'),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold))),
+          if(!_showFavoriteSongs)IconButton(icon:const Icon(Icons.delete_sweep_outlined),tooltip:tr('Clear history','Rensa historik','Obriši povijest'),onPressed:_songHistoryLoading?null:()async{
+            if(!await _confirmClear(context)||!mounted)return;
+            final generation=++_songHistoryRequest;
+            refreshHome(()=>_songHistoryLoading=true);
+            try{
+              await radio.listening.clear(ListeningStore.songsKey);
+              if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryRows=[]);
+            }finally{
+              if(mounted&&generation==_songHistoryRequest)refreshHome(()=>_songHistoryLoading=false);
+            }
+          }),
+        ])),
+        Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+          Expanded(child:ChoiceChip(label:Text(tr('History','Historik','Povijest')),selected:!_showFavoriteSongs,onSelected:(_)=>refreshHome(()=>_showFavoriteSongs=false))),
+          const SizedBox(width:8),
+          Expanded(child:ChoiceChip(avatar:const Icon(Icons.favorite,size:16),label:Text(tr('Favorite songs','Favoritlåtar','Omiljene pjesme'),overflow:TextOverflow.ellipsis),selected:_showFavoriteSongs,onSelected:(_)=>refreshHome(()=>_showFavoriteSongs=true))),
+        ])),
+        Padding(padding:const EdgeInsets.all(12),child:TextField(controller:_songHistoryQuery,onChanged:(value)=>refreshHome(()=>_songHistoryFilter=value),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr('Search songs or stations','Sök låtar eller stationer','Traži pjesme ili stanice')))),
+        if(_showFavoriteSongs)Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
+          Expanded(child:Text('${liked.length} / ${saved.length}')),
+          DropdownButton<String>(value:_favoriteSongsSort,items:[
+            DropdownMenuItem(value:'newest',child:Text(tr('Newest','Nyaste','Najnovije'))),
+            DropdownMenuItem(value:'oldest',child:Text(tr('Oldest','Äldsta','Najstarije'))),
+            DropdownMenuItem(value:'title',child:Text(tr('Title A–Z','Titel A–Ö','Naslov A–Ž'))),
+          ],onChanged:(v){if(v!=null)refreshHome(()=>_favoriteSongsSort=v);}),
+        ])),
+        if(!_showFavoriteSongs&&_songHistoryLoading)const LinearProgressIndicator(),
+        if(_showFavoriteSongs&&liked.isEmpty)Padding(padding:const EdgeInsets.all(20),child:Text(saved.isEmpty?tr('Tap the heart next to a song to save it here.','Tryck på hjärtat bredvid en låt för att spara den här.','Dodirni srce uz pjesmu za spremanje ovdje.'):tr('No matching songs','Inga matchande låtar','Nema pronađenih pjesama'))),
+        if(!_showFavoriteSongs&&!_songHistoryLoading&&visible.isEmpty)Padding(padding:const EdgeInsets.all(20),child:Text(tr('No matching recorded songs. Stations must provide track metadata.','Inga matchande sparade låtar. Stationen måste skicka låtdata.','Nema odgovarajućih pjesama. Stanica mora slati informacije o pjesmi.'))),
+        Expanded(child:ListView.separated(itemCount:_showFavoriteSongs?liked.length:visible.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){
+          final song=_showFavoriteSongs?liked[i]:null;
+          final title=song?.title??'${visible[i]['title']}';
+          final station=song?.station??'${visible[i]['station']}';
+          final at=song?.discoveredAt??DateTime.tryParse('${visible[i]['at']}');
+          return ListTile(leading:Icon(Icons.music_note,color:cyan),title:Text(title),subtitle:Text('$station • ${_songDate(at)}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+            _favoriteSongButton(title,station,at:at),
+            _songActions(title,station,at),
+          ]));
+        })),
+      ]);
+    },
+  );
 
   Future<bool> _confirmClear(BuildContext ctx)async=>await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(
     title:Text(tr('Delete saved records?','Ta bort sparade uppgifter?','Obrisati spremljene podatke?')),
