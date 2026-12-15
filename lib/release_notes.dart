@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.9',[
+    ReleaseChange('Visible update download progress, Android installation confirmation, error details and manual download fallback.','Synliga nedladdningsförlopp, Androids installationsbekräftelse, felinformation och manuell nedladdning som reserv.','Vidljiv napredak preuzimanja, Android potvrda instalacije, detalji grešaka i mogućnost ručnog preuzimanja.'),
+  ]),
   ReleaseNotes('1.2.8',[
     ReleaseChange('Small optional banner ads in the phone footer, with privacy choices in Settings. No ads in Android Auto or Driving Mode.','Små valfria bannerannonser längst ned i telefonappen, med integritetsval i inställningarna. Inga annonser i Android Auto eller körläge.','Mali opcionalni oglasi u podnožju telefonskih ekrana, s postavkama privatnosti. Bez oglasa na Android Autu i u načinu vožnje.'),
   ]),

@@ -21,7 +21,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion='1.2.8';
+const appVersion='1.2.9';
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -271,37 +271,85 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   void skip(int delta){unawaited(delta<0?radio.skipToPrevious():radio.skipToNext());}
   ThemeData get radioTheme=>(lightTheme?ThemeData.light(useMaterial3:true):ThemeData.dark(useMaterial3:true)).copyWith(scaffoldBackgroundColor:background,colorScheme:ColorScheme.fromSeed(seedColor:accentPalette[accentIndex],brightness:lightTheme?Brightness.light:Brightness.dark));
   bool _updateReady=false,_updateAttempted=false,_presentingUpdate=false;
+  WaveUpdate? _pendingUpdate;
+  Future<void> _updateFailure(Object error,WaveUpdate? update) async {
+    debugPrint('WaveDrive update: $error');
+    if(!mounted)return;
+    final detail=error is PlatformException
+      ?[error.code,if(error.message!=null)error.message!].join(': ')
+      :error.toString();
+    final manual=await showDialog<bool>(context:context,builder:(ctx)=>Theme(data:radioTheme,child:AlertDialog(
+      title:Text(tr('Update failed','Uppdateringen misslyckades','Nadogradnja nije uspjela')),
+      content:Text(tr('Your existing installation and favorites are unchanged. You can try again or download the APK manually.','Din befintliga installation och dina favoriter är oförändrade. Försök igen eller hämta APK-filen manuellt.','Postojeća instalacija i favoriti nisu promijenjeni. Pokušaj ponovno ili ručno preuzmi APK.')+'\n\n'+detail),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Close','Stäng','Zatvori'))),
+        if(update!=null)FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Download APK','Hämta APK','Preuzmi APK'))),
+      ],
+    )));
+    if(manual==true&&update!=null&&mounted){
+      try{if(await launchUrl(Uri.parse(update.url),mode:LaunchMode.externalApplication))return;}catch(_){}
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Could not open download link','Kunde inte öppna nedladdningslänken','Nije moguće otvoriti poveznicu za preuzimanje'))));
+    }
+  }
   Future<void> _presentReadyUpdate() async {
     if(playStoreBuild||!mounted||!_updateReady||_presentingUpdate||
         WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     _updateReady=false;
     _presentingUpdate=true;
+    final update=_pendingUpdate;
     try{
-      await updater.install();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Preparing Android installer…','Förbereder Android-installationen…','Priprema Android instalacije…'))));
+      final status=await updater.install();
+      if(status!='permission'&&status!='installer'&&status!='installed')throw StateError('Unknown installation status: $status');
+      if(mounted&&status=='permission'){
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Allow installs from WaveDrive in Android settings, then return.','Tillåt installationer från WaveDrive i Androids inställningar och gå tillbaka.','Dopusti instalaciju iz WaveDrivea u Android postavkama i vrati se.'))));
+      }
     }catch(e){
-      debugPrint('WaveDrive install: $e');
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update could not be installed','Uppdateringen kunde inte installeras','Nadogradnja nije instalirana'))));
+      await _updateFailure(e,update);
     }finally{_presentingUpdate=false;}
+  }
+  Future<void> _downloadVisible(WaveUpdate update) async {
+    final progress=ValueNotifier<double?>(0);
+    final navigator=Navigator.of(context,rootNavigator:true);
+    final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(ctx)=>PopScope(canPop:false,child:Theme(data:radioTheme,child:AlertDialog(
+      title:Text(tr('Downloading update','Hämtar uppdatering','Preuzimanje nadogradnje')),
+      content:ValueListenableBuilder<double?>(valueListenable:progress,builder:(ctx,value,_)=>Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        LinearProgressIndicator(value:value==1?null:value),
+        const SizedBox(height:12),
+        Text(value==1?tr('Verifying APK…','Kontrollerar APK…','Provjera APK paketa…'):
+          value==null?tr('Preparing…','Förbereder…','Priprema…'):
+          '${(value*100).round()}%  ·  ${((update.size??0)*value/1000000).toStringAsFixed(1)} / ${((update.size??0)/1000000).toStringAsFixed(1)} MB'),
+      ])),
+    ))));
+    unawaited(navigator.push(route));
+    try{
+      await updater.download(update,onProgress:(value)=>progress.value=value);
+    }finally{
+      if(route.isActive&&navigator.mounted)navigator.removeRoute(route);
+      // The removed route may still finish its transition.
+      await route.completed;
+      progress.dispose();
+    }
   }
   Future<void> checkUpdate({bool manual=false}) async {
     if(playStoreBuild||checkingUpdate||_presentingUpdate)return;
     if(_updateReady){await _presentReadyUpdate();return;}
     checkingUpdate=true;
+    WaveUpdate? update;
     try{
-      final update=await updater.check(appVersion);
+      update=await updater.check(appVersion);
       if(!mounted)return;
       if(update==null){
         if(manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('You have the latest version','Du har senaste versionen','Imate najnoviju verziju'))));
         return;
       }
-      // One explicit in-app approval, just like the intended LionFlow flow.
-      // Android may still require system approval, depending on the device.
       if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+      final selected=update;
       final approved=await showDialog<bool>(
         context:context,
         builder:(ctx)=>Theme(data:radioTheme,child:AlertDialog(
           title:Text(tr('Update available','Uppdatering tillgänglig','Dostupna nadogradnja')),
-          content:Text(tr('Install WaveDrive ${update.version}? The update will download and install automatically after approval. Your settings and favorites are preserved.','Installera WaveDrive ${update.version}? Uppdateringen hämtas och installeras automatiskt efter ditt godkännande. Dina inställningar och favoriter behålls.','Instalirati WaveDrive ${update.version}? Nakon odobrenja nadogradnja se automatski preuzima i instalira. Postavke i favoriti ostaju sačuvani.')),
+          content:Text(tr('Install WaveDrive ${selected.version}? Your settings and favorites are preserved. Android may ask you to confirm installation.','Installera WaveDrive ${selected.version}? Dina inställningar och favoriter behålls. Android kan be dig bekräfta installationen.','Instalirati WaveDrive ${selected.version}? Postavke i favoriti ostaju sačuvani. Android može tražiti potvrdu instalacije.')),
           actions:[
             TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Later','Senare','Kasnije'))),
             FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Update now','Uppdatera nu','Nadogradi sada'))),
@@ -310,13 +358,13 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       );
       if(approved!=true||!mounted)return;
       _updateAttempted=true;
-      await updater.download(update);
+      _pendingUpdate=selected;
+      await _downloadVisible(selected);
       if(!mounted)return;
       _updateReady=true;
       await _presentReadyUpdate();
     }catch(e){
-      debugPrint('WaveDrive update: $e');
-      if(mounted&&(manual||_updateAttempted))ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Update check or download failed','Uppdateringen kunde inte kontrolleras eller hämtas','Provjera ili preuzimanje nadogradnje nije uspjelo'))));
+      if(mounted&&(manual||_updateAttempted))await _updateFailure(e,update);
     }finally{checkingUpdate=false;}
   }
   Future<void> showSettings() async {

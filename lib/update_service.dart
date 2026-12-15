@@ -57,14 +57,27 @@ class UpdateService {
     if(arch==null)return null;
     final client=http.Client();
     try{
-      final response=await client.get(Uri.https('api.github.com','/repos/tdavor/WaveDrive/releases',{'per_page':'30'}),headers:{'Accept':'application/vnd.github+json','User-Agent':'WaveDrive'}).timeout(const Duration(seconds:12));
+      final response=await client.get(Uri.https('api.github.com','/repos/tdavor/WaveDrive/releases',{'per_page':'30'}),headers:{'Accept':'application/vnd.github+json','User-Agent':'WaveDrive','Cache-Control':'no-cache'}).timeout(const Duration(seconds:12));
       if(response.statusCode!=200)throw Exception('GitHub HTTP ${response.statusCode}');
       return chooseStableRelease(jsonDecode(response.body),installed,arch);
     }finally{client.close();}
   }
-  Future<void> download(WaveUpdate update) async {
-    final ok=await _native.invokeMethod<bool>('download',{'url':update.url,'version':update.version,'size':update.size,'sha256':update.sha256});
-    if(ok!=true)throw StateError('Update download incomplete');
+  Future<void> download(WaveUpdate update,{void Function(double?)? onProgress}) async {
+    _native.setMethodCallHandler((call) async {
+      if(call.method=='updateProgress'){
+        final args=call.arguments;
+        final received=args is Map?args['received']:null;
+        final total=args is Map?args['total']:null;
+        onProgress?.call(received is num&&total is num&&total>0
+          ?(received/total).clamp(0.0,1.0).toDouble():null);
+      }
+    });
+    try {
+      final ok=await _native.invokeMethod<bool>('download',{'url':update.url,'version':update.version,'size':update.size,'sha256':update.sha256});
+      if(ok!=true)throw StateError('Update download incomplete');
+    } finally {
+      _native.setMethodCallHandler(null);
+    }
   }
   Future<String?> install()=>_native.invokeMethod<String>('install');
 }
