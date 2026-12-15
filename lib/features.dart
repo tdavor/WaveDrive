@@ -51,6 +51,7 @@ extension WaveDriveFeatures on _RadioHomeState {
     var busy=false;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh)=>Scaffold(
       appBar:AppBar(title:Text(tr('Radio alarm','Radioalarm','Radio alarm'))),
+        bottomNavigationBar:const WaveAdFooter(),
       body:ListView(padding:const EdgeInsets.all(16),children:[
         SwitchListTile(title:Text(tr('Enable radio alarm','Aktivera radioalarm','Uključi radio alarm')),value:enabled,onChanged:(v)=>refresh(()=>enabled=v)),
         ListTile(leading:const Icon(Icons.alarm),title:Text(time.format(ctx)),onTap:()async{final t=await showTimePicker(context:ctx,initialTime:time);if(t!=null&&ctx.mounted)refresh(()=>time=t);}),
@@ -116,7 +117,7 @@ extension WaveDriveFeatures on _RadioHomeState {
         if(selectedGroup==old)selectedGroup=name;
         await persist();
       }
-      return Scaffold(appBar:AppBar(title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita'))),body:ListView(children:[
+      return Scaffold(appBar:AppBar(title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita'))),bottomNavigationBar:const WaveAdFooter(),body:ListView(children:[
         for(final name in favoriteGroups.keys.toList())ListTile(leading:const Icon(Icons.folder),title:Text(name),subtitle:Text('${favoriteGroups[name]!.where((id)=>favorites.any((s)=>s.id==id)).length}'),onTap:()=>edit(name),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{
           final ok=await showDialog<bool>(context:ctx,builder:(d)=>AlertDialog(title:Text(tr('Delete group?','Ta bort grupp?','Obrisati grupu?')),content:Text(tr('Stations remain in favorites','Stationerna finns kvar bland favoriter','Stanice ostaju u favoritima')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Cancel','Avbryt','Odustani'))),TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Delete','Ta bort','Obriši')))]));
           if(ok==true){favoriteGroups.remove(name);radio.refreshChildren('favgroup:'+name);if(selectedGroup==name)selectedGroup=null;await persist();}
@@ -143,6 +144,7 @@ extension WaveDriveFeatures on _RadioHomeState {
       }
       await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh)=>Scaffold(
         appBar:AppBar(title:const Text('Equalizer')),
+        bottomNavigationBar:const WaveAdFooter(),
         body:ListView(padding:const EdgeInsets.all(16),children:[
           SwitchListTile(title:Text(tr('Enable equalizer','Aktivera equalizer','Uključi equalizer')),value:enabled,onChanged:(v)async{
             try{await radio.equalizer.setEnabled(v);if(ctx.mounted)refresh(()=>enabled=v);await store();}catch(_){}
