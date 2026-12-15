@@ -2,6 +2,8 @@
 The fixture has ads disabled; the installed update is never opened online.
 """
 import re
+import http.client
+from update_connect_proxy import start_proxy
 from pathlib import Path
 import subprocess
 import time
@@ -61,7 +63,20 @@ def tap_label(labels, seconds=100):
         time.sleep(1)
     raise RuntimeError("UI button not found: " + repr(labels))
 
+proxy = start_proxy()
 try:
+    # First prove the runner can tunnel to the public GitHub API using real TLS.
+    connection = http.client.HTTPSConnection("127.0.0.1", 18765, timeout=30)
+    connection.set_tunnel("api.github.com", 443)
+    try:
+        connection.request("GET", "/repos/tdavor/WaveDrive/releases?per_page=30", headers={"User-Agent": "WaveDrive-CI", "Accept": "application/vnd.github+json"})
+        response = connection.getresponse()
+        assert response.status == 200, f"Runner GitHub API preflight HTTP {response.status}"
+        response.read()
+        print("Runner HTTPS tunnel preflight succeeded", flush=True)
+    finally:
+        connection.close()
+    print(adb("reverse", "tcp:18765", "tcp:18765"), flush=True)
     adb("shell", "svc", "wifi", "enable")
     adb("shell", "svc", "data", "enable")
     adb("shell", "input", "keyevent", "82")
@@ -91,6 +106,9 @@ try:
     else:
         raise RuntimeError("Android did not install the verified APK")
 finally:
+    proxy.shutdown()
+    proxy.server_close()
+    adb("reverse", "--remove", "tcp:18765", check=False)
     try:
         capture_diagnostics()
     except Exception as error:

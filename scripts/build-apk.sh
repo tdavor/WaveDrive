@@ -215,10 +215,20 @@ flutter build apk --release --split-per-abi --dart-define="WAVEDRIVE_BANNER_ID=$
 if [[ "${BUILD_UPDATE_FIXTURE:-0}" == "1" ]]; then
   stage="$(mktemp -d)"
   cp build/app/outputs/flutter-apk/app-*-release.apk "$stage/"
+  manifest=android/app/src/main/AndroidManifest.xml
+  cp "$manifest" "$stage/AndroidManifest.xml"
+  python3 - <<'PYFIXTURE'
+from pathlib import Path
+p=Path('android/app/src/main/AndroidManifest.xml')
+s=p.read_text()
+assert s.count('</application>') == 1
+p.write_text(s.replace('</application>', '<meta-data android:name="com.wavedrive.CI_UPDATE_PROXY" android:value="true"/></application>'))
+PYFIXTURE
   flutter build apk --release --split-per-abi --target-platform android-x64 --build-name=1.2.7 --build-number=28 --dart-define=WAVEDRIVE_APP_VERSION=1.2.7 --dart-define=WAVEDRIVE_UPDATE_FIXTURE=true --dart-define=WAVEDRIVE_BANNER_ID=
   mkdir -p build/update-fixture
   cp build/app/outputs/flutter-apk/app-x86_64-release.apk build/update-fixture/update-fixture.apk
   cp "$stage"/app-*-release.apk build/app/outputs/flutter-apk/
+  cp "$stage/AndroidManifest.xml" "$manifest"
   rm -rf "$stage"
 fi
 
