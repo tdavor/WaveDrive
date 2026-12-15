@@ -1,7 +1,7 @@
 name: wavedrive
 description: Your road. Your radio.
 publish_to: none
-version: 1.2.7+28
+version: 1.2.8+29
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
@@ -16,6 +16,7 @@ dependencies:
   shared_preferences: ^2.3.5
   audio_session: ^0.1.25
   connectivity_plus: 6.1.5
+  google_mobile_ads: 6.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
