@@ -40,6 +40,12 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         WaveUpdateInstaller.resume(this)
+        // A permission change may recreate the process instead of delivering
+        // onActivityResult to the original Activity.
+        if (Build.VERSION.SDK_INT >= 26 && updatePrefs.getBoolean("awaiting_permission", false)
+            && packageManager.canRequestPackageInstalls()) {
+            continuePermissionInstall()
+        }
         // After a successful replacement, remove only the downloaded APK;
         // never clear the application's preferences or listening history.
         @Suppress("DEPRECATION")
@@ -58,20 +64,29 @@ class MainActivity : AudioServiceActivity() {
     @Deprecated("Android permission settings return through the activity result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == updatePermissionRequest && Build.VERSION.SDK_INT >= 26 &&
-            packageManager.canRequestPackageInstalls()) {
-            try {
-                prepareInstall { _, error ->
-                    if (error != null) updateFailure()
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("WaveDriveUpdate", "Update failed", e)
-                updateFailure()
+        if (requestCode == updatePermissionRequest && Build.VERSION.SDK_INT >= 26) {
+            if (!updatePrefs.getBoolean("awaiting_permission", false)) return
+            if (!packageManager.canRequestPackageInstalls()) {
+                updatePrefs.edit().remove("awaiting_permission").apply()
+                updateFailure("Installation permission was not granted")
+                return
             }
+            continuePermissionInstall()
         }
     }
 
-    private fun updateFailure() {
+    private fun continuePermissionInstall() {
+        // Clear first so Activity result and resume cannot start two sessions.
+        updatePrefs.edit().remove("awaiting_permission").commit()
+        try {
+            prepareInstall { _, error -> if (error != null) updateFailure(error.message) }
+        } catch (e: Exception) {
+            android.util.Log.e("WaveDriveUpdate", "Update failed", e)
+            updateFailure(e.message)
+        }
+    }
+
+    private fun updateFailure(detail: String? = null) {
         val lang = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
             .getString("flutter.language", "en")
         val message = when (lang) {
@@ -79,13 +94,13 @@ class MainActivity : AudioServiceActivity() {
             "hr" -> "Nadogradnja nije instalirana"
             else -> "Update could not be installed"
         }
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(this, if (detail.isNullOrBlank()) message else "$message: $detail", android.widget.Toast.LENGTH_LONG).show()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "bluetoothRead" -> result.success(WaveBluetooth.read(this))
                     "bluetoothPermission" -> {
@@ -140,7 +155,8 @@ class MainActivity : AudioServiceActivity() {
                     "device" -> {
                         @Suppress("DEPRECATION")
                         val info = packageManager.getPackageInfo(packageName, 0)
-                        result.success(mapOf("abi" to Build.SUPPORTED_ABIS.firstOrNull(),
+                        val abis = if (android.os.Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS
+                        result.success(mapOf("abi" to abis.firstOrNull(),
                             "version" to info.versionName, "fromPlay" to installedFromPlay()))
                     }
                     "download" -> {
@@ -163,7 +179,10 @@ class MainActivity : AudioServiceActivity() {
                                 try {
                                     if (runCatching { verify(apkFile, version, size, digest) }.isSuccess) {
                                         rememberVerified(version, size, digest)
-                                        runOnUiThread { downloading = false; result.success(true) }
+                                        runOnUiThread {
+                                            channel.invokeMethod("updateProgress", mapOf("received" to size, "total" to size))
+                                            downloading = false; result.success(true)
+                                        }
                                         return@Thread
                                     }
                                     apkFile.parentFile?.mkdirs()
@@ -189,6 +208,7 @@ class MainActivity : AudioServiceActivity() {
                                                     temp.outputStream().use { out ->
                                                         val buffer = ByteArray(65536)
                                                         var total = 0L
+                                                        var lastProgress = 0L
                                                         while (true) {
                                                             val n = input.read(buffer)
                                                             if (n < 0) break
@@ -196,6 +216,12 @@ class MainActivity : AudioServiceActivity() {
                                                             check(total <= size) { "APK larger than release asset" }
                                                             check(android.os.SystemClock.elapsedRealtime() - started <= 5*60*1000L) { "Download timed out" }
                                                             out.write(buffer, 0, n)
+                                                            val now = android.os.SystemClock.elapsedRealtime()
+                                                            if (now - lastProgress >= 250 || total == size) {
+                                                                lastProgress = now
+                                                                val received = total
+                                                                runOnUiThread { channel.invokeMethod("updateProgress", mapOf("received" to received, "total" to size)) }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -223,7 +249,13 @@ class MainActivity : AudioServiceActivity() {
                             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
                                 // Android requires the initial source permission; resume automatically
                                 // after the user grants it, without a second WaveDrive button.
-                                startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), updatePermissionRequest)
+                                check(updatePrefs.edit().putBoolean("awaiting_permission", true).commit())
+                                try {
+                                    startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), updatePermissionRequest)
+                                } catch (e: Exception) {
+                                    updatePrefs.edit().remove("awaiting_permission").apply()
+                                    throw e
+                                }
                                 result.success("permission")
                             } else {
                                 prepareInstall { status, error ->

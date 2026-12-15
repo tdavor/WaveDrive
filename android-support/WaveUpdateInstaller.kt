@@ -18,6 +18,14 @@ object WaveUpdateInstaller {
     private var foreground: WeakReference<Activity>? = null
     private var confirmation: Intent? = null
     private var sessionId: Int? = null
+    private var completion: ((String?, Exception?) -> Unit)? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun finishRequest(status: String?, error: Exception?) {
+        val callback = completion
+        completion = null
+        callback?.invoke(status, error)
+    }
     var busy = false
         private set
 
@@ -38,6 +46,7 @@ object WaveUpdateInstaller {
         try {
             activity.startActivity(intent)
             confirmation = null
+            finishRequest("installer", null)
         } catch (e: Exception) {
             android.util.Log.w("WaveDriveUpdate", "Confirmation deferred", e)
         }
@@ -47,6 +56,7 @@ object WaveUpdateInstaller {
         val id = sessionId ?: return
         if (runCatching { context.packageManager.packageInstaller.getSessionInfo(id) == null }.getOrDefault(false)) {
             busy = false; sessionId = null; confirmation = null
+            finishRequest(null, IllegalStateException("Android installation session ended"))
         }
     }
 
@@ -57,6 +67,7 @@ object WaveUpdateInstaller {
             return
         }
         busy = true
+        completion = complete
         val context = activity.applicationContext
         Thread {
             var id: Int? = null
@@ -66,9 +77,8 @@ object WaveUpdateInstaller {
                 params.setAppPackageName(context.packageName)
                 params.setSize(apk.length())
                 if (Build.VERSION.SDK_INT >= 31) {
-                    // The user has already approved this exact self-update in WaveDrive.
-                    // Android may still require confirmation or security verification.
-                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    // Ask Android for an explicit, visible confirmation.
+                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
                 }
                 val created = installer.createSession(params)
                 id = created
@@ -89,14 +99,22 @@ object WaveUpdateInstaller {
                     )
                     session.commit(callback.intentSender)
                 }
-                activity.runOnUiThread { complete("installer", null) }
+                activity.runOnUiThread {
+                    handler.postDelayed({
+                        if (sessionId == created && completion != null) {
+                            runCatching { installer.abandonSession(created) }
+                            busy = false; sessionId = null; confirmation = null
+                            finishRequest(null, IllegalStateException("Android installer did not respond"))
+                        }
+                    }, 60000L)
+                }
             } catch (e: Exception) {
                 id?.let { runCatching { context.packageManager.packageInstaller.abandonSession(it) } }
                 activity.runOnUiThread {
                     busy = false
                     sessionId = null
                     confirmation = null
-                    complete(null, e)
+                    finishRequest(null, e)
                 }
             }
         }.start()
@@ -122,6 +140,9 @@ object WaveUpdateInstaller {
         busy = false
         confirmation = null
         sessionId = null
+        val detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        if (status == PackageInstaller.STATUS_SUCCESS) finishRequest("installed", null)
+        else finishRequest(null, IllegalStateException(detail ?: "Android installation status $status"))
         if (status != PackageInstaller.STATUS_SUCCESS &&
             status != PackageInstaller.STATUS_FAILURE_ABORTED) {
             android.util.Log.w("WaveDriveUpdate", "Installation status: " + status)
@@ -132,7 +153,7 @@ object WaveUpdateInstaller {
                 "hr" -> "Nadogradnja nije instalirana"
                 else -> "Update could not be installed"
             }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, if (detail.isNullOrBlank()) message else "$message: $detail", Toast.LENGTH_LONG).show()
         }
     }
 }
