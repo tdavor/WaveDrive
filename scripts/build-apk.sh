@@ -210,6 +210,18 @@ if [[ "${WAVEDRIVE_ADMOB_TEST:-0}" == "1" ]]; then
 fi
 flutter build apk --release --split-per-abi --dart-define="WAVEDRIVE_BANNER_ID=$banner_id"
 
+# CI exercises the new updater against a real, already-published release.
+# Compile the same code as an older, ad-free fixture; never publish this APK.
+if [[ "${BUILD_UPDATE_FIXTURE:-0}" == "1" ]]; then
+  stage="$(mktemp -d)"
+  cp build/app/outputs/flutter-apk/app-*-release.apk "$stage/"
+  flutter build apk --release --target-platform android-x64 --build-name=1.2.7 --build-number=28 --dart-define=WAVEDRIVE_APP_VERSION=1.2.7 --dart-define=WAVEDRIVE_BANNER_ID=
+  mkdir -p build/update-fixture
+  cp build/app/outputs/flutter-apk/app-release.apk build/update-fixture/update-fixture.apk
+  cp "$stage"/app-*-release.apk build/app/outputs/flutter-apk/
+  rm -rf "$stage"
+fi
+
 # Build a Play-specific bundle after the regular GitHub APKs. Play manages
 # updates itself, so the bundle does not request APK installation permission.
 if [[ "${BUILD_PLAY_BUNDLE:-0}" == "1" ]]; then

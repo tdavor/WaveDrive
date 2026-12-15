@@ -46,6 +46,7 @@ jobs:
       - name: Build signed APKs and Play App Bundle
         env:
           BUILD_PLAY_BUNDLE: '1'
+          BUILD_UPDATE_FIXTURE: '1'
           WAVEDRIVE_ADMOB_APP_ID: ${{ vars.WAVEDRIVE_ADMOB_APP_ID || 'ca-app-pub-5491165047819615~4331197364' }}
           WAVEDRIVE_ADMOB_BANNER_ID: ${{ vars.WAVEDRIVE_ADMOB_BANNER_ID || 'ca-app-pub-5491165047819615/8231923086' }}
           WAVEDRIVE_KEYSTORE_PASSWORD: ${{ secrets.WAVEDRIVE_KEYSTORE_PASSWORD }}
@@ -68,6 +69,12 @@ jobs:
         with:
           name: WaveDrive-test-APK
           path: build/app/outputs/flutter-apk/app-*-release.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WaveDrive-update-fixture-CI-only
+          path: build/update-fixture/update-fixture.apk
+          retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -123,8 +130,34 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: bash scripts/smoke-release.sh
+  in-app-update:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: WaveDrive-update-fixture-CI-only
+          path: fixture
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise actual Update button and Android confirmation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: python3 scripts/smoke-inapp-update.py
   publish:
-    needs: [apk, runtime]
+    needs: [apk, runtime, in-app-update]
     runs-on: ubuntu-latest
     permissions:
       contents: write
