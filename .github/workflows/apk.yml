@@ -42,8 +42,8 @@ jobs:
       - name: Build signed APKs and Play App Bundle
         env:
           BUILD_PLAY_BUNDLE: '1'
-          WAVEDRIVE_ADMOB_APP_ID: ${{ vars.WAVEDRIVE_ADMOB_APP_ID }}
-          WAVEDRIVE_ADMOB_BANNER_ID: ${{ vars.WAVEDRIVE_ADMOB_BANNER_ID }}
+          WAVEDRIVE_ADMOB_APP_ID: ${{ vars.WAVEDRIVE_ADMOB_APP_ID || 'ca-app-pub-5491165047819615~4331197364' }}
+          WAVEDRIVE_ADMOB_BANNER_ID: ${{ vars.WAVEDRIVE_ADMOB_BANNER_ID || 'ca-app-pub-5491165047819615/8231923086' }}
           WAVEDRIVE_KEYSTORE_PASSWORD: ${{ secrets.WAVEDRIVE_KEYSTORE_PASSWORD }}
         run: bash scripts/build-apk.sh
       - name: Remove temporary signing key
