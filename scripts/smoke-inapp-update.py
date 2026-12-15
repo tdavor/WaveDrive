@@ -2,6 +2,7 @@
 The fixture has ads disabled; the installed update is never opened online.
 """
 import re
+from pathlib import Path
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -17,20 +18,39 @@ def adb(*args, timeout=30, check=True):
 def version():
     return re.search(r"versionName=([^\s]+)", adb("shell", "dumpsys", "package", PKG))
 
+DIAGNOSTICS = Path("update-diagnostics")
+DIAGNOSTICS.mkdir(exist_ok=True)
+UI_PATH = "/data/local/tmp/wave-ui.xml"
+last_labels = None
+
 def nodes():
+    global last_labels
     try:
-        adb("shell", "rm", "-f", "/sdcard/wave-ui.xml")
-        adb("shell", "uiautomator", "dump", "/sdcard/wave-ui.xml", timeout=15)
-        return list(ET.fromstring(adb("shell", "cat", "/sdcard/wave-ui.xml")).iter("node"))
-    except (subprocess.SubprocessError, ET.ParseError):
+        adb("shell", "rm", "-f", UI_PATH)
+        output = adb("shell", "uiautomator", "dump", UI_PATH, timeout=20)
+        xml = adb("shell", "cat", UI_PATH)
+        parsed = list(ET.fromstring(xml).iter("node"))
+        (DIAGNOSTICS / "last-ui.xml").write_text(xml, encoding="utf-8")
+        labels = sorted({value.strip() for node in parsed for value in (node.get("text", ""), node.get("content-desc", "")) if value.strip()})
+        if labels != last_labels:
+            print("Visible UI labels:", labels, flush=True)
+            last_labels = labels
+        return parsed
+    except (subprocess.SubprocessError, ET.ParseError) as error:
+        print("UI dump failed:", str(error), getattr(error, "output", ""), flush=True)
         return []
+
+def capture_diagnostics():
+    subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=(DIAGNOSTICS / "screen.png").open("wb"), check=False, timeout=20)
+    (DIAGNOSTICS / "activity.txt").write_text(adb("shell", "dumpsys", "activity", "activities", check=False), encoding="utf-8")
+    (DIAGNOSTICS / "logcat.txt").write_text(adb("logcat", "-d", "-v", "brief", check=False), encoding="utf-8")
 
 def tap_label(labels, seconds=100):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         for node in nodes():
             values = [node.get("text", ""), node.get("content-desc", "")]
-            if any(value.strip() in labels for value in values) and node.get("enabled") == "true":
+            if any(part.strip() in labels for value in values for part in value.splitlines()) and node.get("enabled", "true") != "false":
                 bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
                 if len(bounds) == 4 and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
                     adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
@@ -52,8 +72,9 @@ try:
     adb("shell", "appops", "set", PKG, "REQUEST_INSTALL_PACKAGES", "allow")
     adb("logcat", "-c")
     print(adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity"), flush=True)
-    tap_label({"OK"})
-    tap_label({"Update now"})
+    # CI fixture bypasses unrelated startup dialogs, but displays the same
+    # actual update approval dialog as the production app.
+    tap_label({"Update now"}, seconds=150)
     # Android installer is reached only after the actual GitHub download,
     # checksum, package, version and signing-certificate verification.
     tap_label({"Update", "Install"}, seconds=360)
@@ -70,6 +91,10 @@ try:
     else:
         raise RuntimeError("Android did not install the verified APK")
 finally:
+    try:
+        capture_diagnostics()
+    except Exception as error:
+        print("Diagnostics capture failed:", error, flush=True)
     print(adb("shell", "dumpsys", "package", PKG, check=False)[-10000:], flush=True)
     log = adb("logcat", "-d", "-v", "brief", check=False)
     print("\n".join(line for line in log.splitlines() if any(s in line for s in ["WaveDriveUpdate", "WaveDrive update", "AndroidRuntime", "PackageInstaller", "E/flutter"]))[-16000:], flush=True)

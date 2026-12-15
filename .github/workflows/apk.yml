@@ -156,6 +156,14 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: python3 scripts/smoke-inapp-update.py
+      - name: Save in-app update diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WaveDrive-update-diagnostics
+          path: update-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
   publish:
     needs: [apk, runtime, in-app-update]
     runs-on: ubuntu-latest

@@ -22,6 +22,8 @@ part 'advanced_features.dart';
 
 late RadioHandler radio;
 const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.9');
+// Only the unpublished, ad-free CI fixture uses this mode.
+const updateTestFixture=bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE',defaultValue:false);
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
 const playStoreBuild=bool.fromEnvironment('PLAY_STORE',defaultValue:false);
 const donationUrl='https://buymeacoffee.com/wjkrddbhyx';
@@ -40,6 +42,9 @@ Future<Uri?> prepareBrandArtwork() async {
 }
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Keep the Flutter accessibility tree available to Android UIAutomator.
+  // This handle deliberately lives for the lifetime of the CI fixture.
+  if(updateTestFixture)WidgetsBinding.instance.ensureSemantics();
   // Limit decoded station art retained by Flutter. Visible images remain usable.
   PaintingBinding.instance.imageCache.maximumSizeBytes=32*1024*1024;
   PaintingBinding.instance.imageCache.maximumSize=150;
@@ -151,6 +156,16 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   Future<void> _phoneStartup() async {
     if(!mounted||!_preferencesReady||_phoneStartupDone||WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
     _phoneStartupDone=true;
+    if(updateTestFixture){
+      // The update test exercises the real production updater, not the
+      // unrelated release-notes, battery and station-directory startup UI.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if(!mounted)return;
+        await checkUpdate(manual:true);
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
     if(autoResume&&recent.isNotEmpty&&radio.current==null){unawaited(radio.select(recent.first,List<Station>.of(recent)));}
     unawaited(startupChecks());
     await search();
