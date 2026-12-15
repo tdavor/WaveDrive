@@ -74,7 +74,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
       await const MethodChannel('wavedrive/update').invokeMethod<bool>('shareSong',{'title':title});
     }catch(_){_notice(tr('Could not share song','Kunde inte dela låten','Pjesma se ne može podijeliti'));}
   }
-  Widget _songActions(String title,String station,DateTime? at)=>PopupMenuButton<String>(
+  Widget _songActions(String title)=>PopupMenuButton<String>(
     onSelected:(value){
       if(value=='share'){unawaited(_shareSong(title));}
       else{unawaited(_externalSongSearch(title,value=='youtube'));}
@@ -134,7 +134,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
           final at=song?.discoveredAt??DateTime.tryParse('${visible[i]['at']}');
           return ListTile(leading:Icon(Icons.music_note,color:cyan),title:Text(title),subtitle:Text('$station • ${_songDate(at)}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
             _favoriteSongButton(title,station,at:at),
-            _songActions(title,station,at),
+            _songActions(title),
           ]));
         })),
       ]);
