@@ -1,0 +1,67 @@
+name: Diagnose WaveDrive installation and startup
+on:
+  push:
+    branches: [diagnose-install-128]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download exact published APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old new
+          gh release download v1.2.7 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir old
+          gh release download v1.2.8 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir new
+      - name: Verify package metadata, signature and alignment
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
+          for abi in arm32 arm64 x86_64; do
+            for version in 1.2.7 1.2.8; do
+              dir=old
+              if [ "$version" = "1.2.8" ]; then dir=new; fi
+              apk="$dir/WaveDrive-v$version-$abi.apk"
+              echo "::group::$apk"
+              sha256sum "$apk"
+              "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$apk.certs"
+              "$tools/aapt" dump badging "$apk" | grep -E '^package:|^sdkVersion:|^targetSdkVersion:|^native-code:|^launchable-activity:'
+              "$tools/zipalign" -c -P 16 4 "$apk"
+              if [ "$version" = "1.2.8" ]; then
+                "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > manifest.txt
+                grep -A2 -F 'com.google.android.gms.ads.APPLICATION_ID' manifest.txt
+              fi
+              echo "::endgroup::"
+            done
+            diff <(grep 'certificate SHA-256 digest:' "old/WaveDrive-v1.2.7-$abi.apk.certs") <(grep 'certificate SHA-256 digest:' "new/WaveDrive-v1.2.8-$abi.apk.certs")
+          done
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download released versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old new
+          gh release download v1.2.7 --repo "$GITHUB_REPOSITORY" --pattern '*x86_64.apk' --dir old
+          gh release download v1.2.8 --repo "$GITHUB_REPOSITORY" --pattern '*x86_64.apk' --dir new
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, upgrade and launch release APKs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/diagnose-release-128.sh
