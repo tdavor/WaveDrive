@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:http/io_client.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
@@ -55,7 +57,11 @@ class UpdateService {
     if(device?['fromPlay']==true)return null;
     final arch=const {'arm64-v8a':'arm64','armeabi-v7a':'arm32','x86_64':'x86_64'}[device?['abi']];
     if(arch==null)return null;
-    final client=http.Client();
+    // Only the unpublished emulator fixture uses the runner's CONNECT proxy.
+    // HTTPS URLs and certificate validation remain unchanged.
+    final client=const bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE')
+      ?IOClient(HttpClient()..findProxy=(_)=>'PROXY 127.0.0.1:18765')
+      :http.Client();
     try{
       final response=await client.get(Uri.https('api.github.com','/repos/tdavor/WaveDrive/releases',{'per_page':'30'}),headers:{'Accept':'application/vnd.github+json','User-Agent':'WaveDrive','Cache-Control':'no-cache'}).timeout(const Duration(seconds:12));
       if(response.statusCode!=200)throw Exception('GitHub HTTP ${response.statusCode}');

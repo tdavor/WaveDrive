@@ -193,7 +193,13 @@ class MainActivity : AudioServiceActivity() {
                                         var done = false
                                         for (i in 0..5) {
                                             require(url.protocol == "https" && (url.host == "github.com" || url.host == "release-assets.githubusercontent.com" || url.host == "objects.githubusercontent.com"))
-                                            val connection = url.openConnection() as HttpsURLConnection
+                                            // The test-only manifest marker is absent from every published APK/AAB.
+                                            val fixture = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+                                                .metaData?.getBoolean("com.wavedrive.CI_UPDATE_PROXY", false) == true
+                                            val connection = (if (fixture)
+                                                url.openConnection(java.net.Proxy(java.net.Proxy.Type.HTTP,
+                                                    java.net.InetSocketAddress("127.0.0.1", 18765)))
+                                                else url.openConnection()) as HttpsURLConnection
                                             connection.instanceFollowRedirects = false
                                             connection.connectTimeout = 15000
                                             connection.readTimeout = 30000
