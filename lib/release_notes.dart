@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.8',[
+    ReleaseChange('Small optional banner ads in the phone footer, with privacy choices in Settings. No ads in Android Auto or Driving Mode.','Små valfria bannerannonser längst ned i telefonappen, med integritetsval i inställningarna. Inga annonser i Android Auto eller körläge.','Mali opcionalni oglasi u podnožju telefonskih ekrana, s postavkama privatnosti. Bez oglasa na Android Autu i u načinu vožnje.'),
+  ]),
   ReleaseNotes('1.2.7',[
     ReleaseChange('Improved Android Auto cold-start discovery: the native media browser responds without waiting for Flutter startup, and the shared audio engine starts when needed.','Förbättrad upptäckt vid kallstart i Android Auto: medietjänsten svarar utan att vänta på Flutter och den gemensamma ljudmotorn startas vid behov.','Poboljšano otkrivanje pri hladnom pokretanju Android Auta: medijski servis odgovara bez čekanja na Flutter, a zajednički audio engine pokreće se prema potrebi.'),
   ]),
