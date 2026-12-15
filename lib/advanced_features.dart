@@ -15,7 +15,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
         try{await radio.saveCarPresets(List.of(ids));}
         catch(_){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not save presets','Kunde inte spara bilfavoriter','Auto stanice nisu spremljene'))));}
       }
-      return Scaffold(appBar:AppBar(title:Text(tr('Car presets','Bilfavoriter','Auto stanice'))),body:SafeArea(child:Column(children:[
+      return Scaffold(bottomNavigationBar:const WaveAdFooter(),appBar:AppBar(title:Text(tr('Car presets','Bilfavoriter','Auto stanice'))),body:SafeArea(child:Column(children:[
         Padding(padding:const EdgeInsets.all(16),child:Text(tr('Choose up to 10 favorite stations. Drag to arrange the order used in your car.','Välj upp till 10 favoriter. Dra för att ändra ordningen i bilen.','Odaberi do 10 omiljenih stanica. Povuci ih za promjenu redoslijeda u autu.'))),
         Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[Expanded(child:Text('${ids.length} / $carPresetLimit')),if(ids.isEmpty)Text(tr('No presets yet','Inga bilfavoriter ännu','Nema auto stanica'))])),
         Expanded(child:ReorderableListView.builder(
@@ -109,7 +109,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
       final ranked=byStation.entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
       final days=byDay.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
       final months=byMonth.entries.toList()..sort((a,b)=>b.key.compareTo(a.key));
-      return Scaffold(appBar:AppBar(title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),actions:[
+      return Scaffold(bottomNavigationBar:const WaveAdFooter(),appBar:AppBar(title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),actions:[
         IconButton(icon:const Icon(Icons.refresh),tooltip:tr('Refresh','Uppdatera','Osvježi'),onPressed:()async{final latest=await radio.listening.records(ListeningStore.statsKey);if(ctx.mounted)refresh(()=>rows=latest);}),
         IconButton(icon:const Icon(Icons.delete_sweep_outlined),tooltip:tr('Clear statistics','Rensa statistik','Obriši statistiku'),onPressed:()async{if(await _confirmClear(ctx)){await radio.listening.clear(ListeningStore.statsKey);if(ctx.mounted)refresh(()=>rows=[]);}}),
       ]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
@@ -148,7 +148,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
   }
   Future<void> customStationsPage() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
-      return Scaffold(appBar:AppBar(title:Text(tr('Custom stations','Egna stationer','Vlastite stanice'))),floatingActionButton:FloatingActionButton.extended(
+      return Scaffold(bottomNavigationBar:const WaveAdFooter(),appBar:AppBar(title:Text(tr('Custom stations','Egna stationer','Vlastite stanice'))),floatingActionButton:FloatingActionButton.extended(
         icon:const Icon(Icons.add),label:Text(tr('Add station','Lägg till station','Dodaj stanicu')),
         onPressed:()async{
           final station=await _customStationDialog(ctx);
@@ -246,7 +246,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
           if(ctx.mounted)refresh(()=>state=next);
         }catch(_){}
       }
-      return Scaffold(appBar:AppBar(title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),
+      return Scaffold(bottomNavigationBar:const WaveAdFooter(),appBar:AppBar(title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),
         body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
           Text(tr('Automatically resume the last station when the selected paired audio device connects. Android and device restrictions may prevent background playback.','Återuppta senaste stationen när vald parkopplad ljudenhet ansluts. Android- och enhetsbegränsningar kan hindra uppspelning i bakgrunden.','Automatski pokreni posljednju stanicu kada se spoji odabrani upareni audio uređaj. Android i uređaj mogu ograničiti pokretanje u pozadini.')),
           if(!allowed)FilledButton(onPressed:()async{try{await _RadioHomeState._batteryChannel.invokeMethod<bool>('bluetoothPermission');await reload();}catch(_){}},child:Text(tr('Allow nearby devices','Tillåt enheter i närheten','Dopusti uređaje u blizini'))),
@@ -278,7 +278,7 @@ extension AdvancedWaveFeatures on _RadioHomeState {
         'light':tr('Light','Ljus','Svijetla'),
         'system':tr('Automatic – follow system','Automatisk – följ systemet','Automatski – prema sustavu'),
       };
-      return Theme(data:radioTheme,child:Scaffold(appBar:AppBar(title:Text(tr('Appearance','Utseende','Izgled'))),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+      return Theme(data:radioTheme,child:Scaffold(bottomNavigationBar:const WaveAdFooter(),appBar:AppBar(title:Text(tr('Appearance','Utseende','Izgled'))),body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
         Text(tr('Theme','Tema','Tema'),style:const TextStyle(fontWeight:FontWeight.bold)),
         RadioGroup<String>(groupValue:appearanceMode,onChanged:(v)async{if(v==null||!mounted)return;refreshHome(()=>appearanceMode=v);refresh((){});await persist();},child:Column(children:[for(final e in options.entries)RadioListTile<String>(value:e.key,title:Text(e.value))])),
         const Divider(),Text(tr('Accent color','Accentfärg','Akcentna boja'),style:const TextStyle(fontWeight:FontWeight.bold)),
