@@ -102,6 +102,18 @@ class MainActivity : AudioServiceActivity() {
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         channel.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "shareSong" -> {
+                        try {
+                            val title = call.argument<String>("title")?.trim().orEmpty()
+                            require(title.isNotEmpty() && title.length <= 1024)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, title)
+                            }
+                            startActivity(Intent.createChooser(intent, null))
+                            result.success(true)
+                        } catch (e: Exception) { result.error("SHARE", e.message, null) }
+                    }
                     "bluetoothRead" -> result.success(WaveBluetooth.read(this))
                     "bluetoothPermission" -> {
                         if (WaveBluetooth.allowed(this)) result.success(true)

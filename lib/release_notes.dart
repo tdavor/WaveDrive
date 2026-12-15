@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.10',[
+    ReleaseChange('Save favorite songs from the player or song history. Search, sort, share and open Spotify or YouTube; favorites stay saved when history is cleared.','Spara favoritlåtar från spelaren eller låthistoriken. Sök, sortera, dela och öppna Spotify eller YouTube; favoriter finns kvar när historiken rensas.','Spremi omiljene pjesme iz playera ili povijesti. Pretraži, sortiraj, dijeli i otvori Spotify ili YouTube; favoriti ostaju spremljeni nakon brisanja povijesti.'),
+  ]),
   ReleaseNotes('1.2.9',[
     ReleaseChange('Visible update download progress, Android installation confirmation, error details and manual download fallback.','Synliga nedladdningsförlopp, Androids installationsbekräftelse, felinformation och manuell nedladdning som reserv.','Vidljiv napredak preuzimanja, Android potvrda instalacije, detalji grešaka i mogućnost ručnog preuzimanja.'),
   ]),
