@@ -215,9 +215,9 @@ flutter build apk --release --split-per-abi --dart-define="WAVEDRIVE_BANNER_ID=$
 if [[ "${BUILD_UPDATE_FIXTURE:-0}" == "1" ]]; then
   stage="$(mktemp -d)"
   cp build/app/outputs/flutter-apk/app-*-release.apk "$stage/"
-  flutter build apk --release --target-platform android-x64 --build-name=1.2.7 --build-number=28 --dart-define=WAVEDRIVE_APP_VERSION=1.2.7 --dart-define=WAVEDRIVE_BANNER_ID=
+  flutter build apk --release --split-per-abi --target-platform android-x64 --build-name=1.2.7 --build-number=28 --dart-define=WAVEDRIVE_APP_VERSION=1.2.7 --dart-define=WAVEDRIVE_UPDATE_FIXTURE=true --dart-define=WAVEDRIVE_BANNER_ID=
   mkdir -p build/update-fixture
-  cp build/app/outputs/flutter-apk/app-release.apk build/update-fixture/update-fixture.apk
+  cp build/app/outputs/flutter-apk/app-x86_64-release.apk build/update-fixture/update-fixture.apk
   cp "$stage"/app-*-release.apk build/app/outputs/flutter-apk/
   rm -rf "$stage"
 fi
