@@ -19,6 +19,7 @@ def version():
 
 def nodes():
     try:
+        adb("shell", "rm", "-f", "/sdcard/wave-ui.xml")
         adb("shell", "uiautomator", "dump", "/sdcard/wave-ui.xml", timeout=15)
         return list(ET.fromstring(adb("shell", "cat", "/sdcard/wave-ui.xml")).iter("node"))
     except (subprocess.SubprocessError, ET.ParseError):
