@@ -2,7 +2,7 @@
 The fixture has ads disabled; the installed update is never opened online.
 """
 import re
-import urllib.request
+import http.client
 from update_connect_proxy import start_proxy
 from pathlib import Path
 import subprocess
@@ -66,11 +66,16 @@ def tap_label(labels, seconds=100):
 proxy = start_proxy()
 try:
     # First prove the runner can tunnel to the public GitHub API using real TLS.
-    request = urllib.request.Request("https://api.github.com/repos/tdavor/WaveDrive/releases?per_page=30", headers={"User-Agent": "WaveDrive-CI"})
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": "http://127.0.0.1:18765"}))
-    with opener.open(request, timeout=30) as response:
-        assert response.status == 200
+    connection = http.client.HTTPSConnection("127.0.0.1", 18765, timeout=30)
+    connection.set_tunnel("api.github.com", 443)
+    try:
+        connection.request("GET", "/repos/tdavor/WaveDrive/releases?per_page=30", headers={"User-Agent": "WaveDrive-CI", "Accept": "application/vnd.github+json"})
+        response = connection.getresponse()
+        assert response.status == 200, f"Runner GitHub API preflight HTTP {response.status}"
+        response.read()
         print("Runner HTTPS tunnel preflight succeeded", flush=True)
+    finally:
+        connection.close()
     print(adb("reverse", "tcp:18765", "tcp:18765"), flush=True)
     adb("shell", "svc", "wifi", "enable")
     adb("shell", "svc", "data", "enable")
