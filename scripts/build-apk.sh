@@ -89,6 +89,13 @@ gradle=gradle.replace('buildTypes {','''signingConfigs {
 # audio_service declares androidx.media as an implementation dependency,
 # so its classes are not on the app module's Kotlin compile classpath.
 gradle += '\n\ndependencies {\n    implementation("androidx.media:media:1.4.3")\n}\n'
+# WorkManager's Room database is instantiated reflectively before Flutter starts.
+# R8 full mode otherwise removes the no-arg constructor (googleads-mobile-flutter #1532).
+keep = g.with_name('wavedrive-proguard.pro')
+keep.write_text('-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }\n')
+release_signing = 'signingConfig = signingConfigs.getByName("waveRelease")'
+assert gradle.count(release_signing) == 1, 'Unexpected release signing block'
+gradle = gradle.replace(release_signing, release_signing + '\n            proguardFiles("wavedrive-proguard.pro")', 1)
 g.write_text(gradle)
 PY
 python3 scripts/generate_branding.py
