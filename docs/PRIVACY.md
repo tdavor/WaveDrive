@@ -1,6 +1,6 @@
 # WaveDrive Privacy Policy
 
-**Effective: 29 November 2026 (version 1.2.3 onward)**  
+**Updated: 15 December 2026 (advertising provisions apply to version 1.2.8 onward)**  
 **Application:** WaveDrive — `com.wavedrive.wavedrive`  
 **Developer:** Kutija (WaveDrive)  
 **Privacy contact:** [t.davor@gmail.com](mailto:t.davor@gmail.com)
