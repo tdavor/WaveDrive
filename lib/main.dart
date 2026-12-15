@@ -298,8 +298,23 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     _presentingUpdate=true;
     final update=_pendingUpdate;
     try{
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Preparing Android installer…','Förbereder Android-installationen…','Priprema Android instalacije…'))));
-      final status=await updater.install();
+      final navigator=Navigator.of(context,rootNavigator:true);
+      final route=DialogRoute<void>(context:context,barrierDismissible:false,builder:(ctx)=>PopScope(canPop:false,child:Theme(data:radioTheme,child:AlertDialog(
+        title:Text(tr('Preparing installation','Förbereder installation','Priprema instalacije')),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          const LinearProgressIndicator(),
+          const SizedBox(height:12),
+          Text(tr('Waiting for Android installation confirmation…','Väntar på Androids installationsbekräftelse…','Čeka se Androidova potvrda instalacije…')),
+        ]),
+      ))));
+      unawaited(navigator.push(route));
+      String? status;
+      try{
+        status=await updater.install();
+      }finally{
+        if(route.isActive&&navigator.mounted)navigator.removeRoute(route);
+        await route.completed;
+      }
       if(status!='permission'&&status!='installer'&&status!='installed')throw StateError('Unknown installation status: $status');
       if(mounted&&status=='permission'){
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Allow installs from WaveDrive in Android settings, then return.','Tillåt installationer från WaveDrive i Androids inställningar och gå tillbaka.','Dopusti instalaciju iz WaveDrivea u Android postavkama i vrati se.'))));
