@@ -42,6 +42,8 @@ jobs:
       - name: Build signed APKs and Play App Bundle
         env:
           BUILD_PLAY_BUNDLE: '1'
+          WAVEDRIVE_ADMOB_APP_ID: ${{ vars.WAVEDRIVE_ADMOB_APP_ID || 'ca-app-pub-5491165047819615~4331197364' }}
+          WAVEDRIVE_ADMOB_BANNER_ID: ${{ vars.WAVEDRIVE_ADMOB_BANNER_ID || 'ca-app-pub-5491165047819615/8231923086' }}
           WAVEDRIVE_KEYSTORE_PASSWORD: ${{ secrets.WAVEDRIVE_KEYSTORE_PASSWORD }}
         run: bash scripts/build-apk.sh
       - name: Remove temporary signing key
@@ -65,23 +67,23 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: WaveDrive-v1.2.7-Play-Bundle
+          name: WaveDrive-v1.2.8-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - name: Publish v1.2.7
+      - name: Publish v1.2.8
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.2.7 --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
+          if gh release view v1.2.8 --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
             echo "Release already published"
             exit 0
           fi
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.7-arm64.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.7-arm32.apk
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.7-x86_64.apk
-          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.7.aab
-          if ! gh release view v1.2.7 >/dev/null 2>&1; then
-            gh release create v1.2.7 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Android Auto cold-start discovery: native browse root no longer waits for Flutter engine startup; shared playback engine starts on demand."
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.8-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.8-arm32.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.8-x86_64.apk
+          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.8.aab
+          if ! gh release view v1.2.8 >/dev/null 2>&1; then
+            gh release create v1.2.8 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Optional small AdMob footer banners on phone screens, with Google UMP privacy choices and no ads in Android Auto or Driving Mode."
           fi
-          gh release upload v1.2.7 WaveDrive-v1.2.7-*.apk WaveDrive-v1.2.7.aab --clobber
-          gh release edit v1.2.7 --draft=false --latest
+          gh release upload v1.2.8 WaveDrive-v1.2.8-*.apk WaveDrive-v1.2.8.aab --clobber
+          gh release edit v1.2.8 --draft=false --latest

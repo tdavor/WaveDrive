@@ -38,6 +38,8 @@ jobs:
           echo "WAVEDRIVE_KEYSTORE=$RUNNER_TEMP/validation.p12" >> "$GITHUB_ENV"
           echo "WAVEDRIVE_KEYSTORE_PASSWORD=validation-only" >> "$GITHUB_ENV"
       - name: Validate Android compilation
+        env:
+          WAVEDRIVE_ADMOB_TEST: '1'
         run: bash scripts/build-apk.sh
       - name: Remove disposable key
         if: always()
