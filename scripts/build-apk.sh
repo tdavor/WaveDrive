@@ -14,6 +14,21 @@ s=s.replace('</application>','''<service android:name="com.ryanheise.audioservic
 </application>''')
 s=s.replace('</application>','<meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/><meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_wavedrive_notification"/><meta-data android:name="com.google.android.gms.car.application.theme" android:resource="@style/WaveDriveCarTheme"/></application>')
 s=s.replace('</application>','''<provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/></provider></application>''')
+# The SDK requires an application ID even if banners are disabled.
+# Use Google's sample ID only in unconfigured or explicit test builds.
+import os, re
+app_id=os.environ.get('WAVEDRIVE_ADMOB_APP_ID','')
+banner_id=os.environ.get('WAVEDRIVE_ADMOB_BANNER_ID','')
+test_ads=os.environ.get('WAVEDRIVE_ADMOB_TEST','0')=='1'
+assert not test_ads or not (app_id or banner_id), 'Do not mix test and production ad IDs'
+assert bool(app_id)==bool(banner_id), 'Configure both AdMob IDs or neither'
+if app_id:
+    assert re.fullmatch(r'ca-app-pub-[0-9]{16}~[0-9]{10}',app_id), 'Invalid AdMob app ID'
+    assert re.fullmatch(r'ca-app-pub-[0-9]{16}/[0-9]{10}',banner_id), 'Invalid AdMob banner ID'
+    assert app_id.split('~')[0]==banner_id.split('/')[0], 'AdMob publisher mismatch'
+    assert not app_id.startswith('ca-app-pub-3940256099942544'), 'Use explicit test mode for sample IDs'
+app_id=app_id or 'ca-app-pub-3940256099942544~3347511713'
+s=s.replace('</application>',f'<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{app_id}"/><meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true"/></application>')
 p.write_text(s)
 x=Path('android/app/src/main/res/xml/automotive_app_desc.xml')
 x.parent.mkdir(parents=True,exist_ok=True)
@@ -141,7 +156,12 @@ print('Enabled ExoPlayer network wake mode and optional equalizer')
 PY
 python3 scripts/patch-car-startup.py
 flutter analyze --no-fatal-infos lib
-flutter build apk --release --split-per-abi
+# Release ads are opt-in. The default unconfigured build has no ad requests.
+banner_id="${WAVEDRIVE_ADMOB_BANNER_ID:-}"
+if [[ "${WAVEDRIVE_ADMOB_TEST:-0}" == "1" ]]; then
+  banner_id="ca-app-pub-3940256099942544/6300978111"
+fi
+flutter build apk --release --split-per-abi --dart-define="WAVEDRIVE_BANNER_ID=$banner_id"
 
 # Build a Play-specific bundle after the regular GitHub APKs. Play manages
 # updates itself, so the bundle does not request APK installation permission.
@@ -157,7 +177,7 @@ s=s.replace('<uses-permission android:name="android.permission.UPDATE_PACKAGES_W
 s=s.replace('<receiver android:name=".WaveUpdateResultReceiver" android:exported="false"/>','')
 p.write_text(s)
 PYPLAY
-flutter build appbundle --release --dart-define=PLAY_STORE=true
+flutter build appbundle --release --dart-define=PLAY_STORE=true --dart-define="WAVEDRIVE_BANNER_ID=$banner_id"
 test -s build/app/outputs/bundle/release/app-release.aab
 jarsigner -verify build/app/outputs/bundle/release/app-release.aab
 fi
