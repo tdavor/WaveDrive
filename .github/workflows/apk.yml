@@ -65,6 +65,17 @@ jobs:
           grep -F 'androidx.car.app.TintableAttributionIcon' "$RUNNER_TEMP/wavedrive-manifest.txt"
           grep -F 'com.google.android.gms.car.application.theme' "$RUNNER_TEMP/wavedrive-manifest.txt"
           grep -F 'com.wavedrive.wavedrive.artwork' "$RUNNER_TEMP/wavedrive-manifest.txt"
+          # Test-only proxy metadata must never enter a distributed APK.
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            "$AAPT" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/wave-prod-manifest.txt"
+            if grep -F 'com.wavedrive.CI_UPDATE_PROXY' "$RUNNER_TEMP/wave-prod-manifest.txt"; then
+              echo "::error::CI proxy marker leaked into release APK"
+              exit 1
+            fi
+          done
+          "$AAPT" dump xmltree build/update-fixture/update-fixture.apk AndroidManifest.xml > "$RUNNER_TEMP/wave-fixture-manifest.txt"
+          grep -F 'com.wavedrive.CI_UPDATE_PROXY' "$RUNNER_TEMP/wave-fixture-manifest.txt"
+          python3 -m py_compile scripts/update_connect_proxy.py scripts/smoke-inapp-update.py
       - uses: actions/upload-artifact@v4
         with:
           name: WaveDrive-test-APK
