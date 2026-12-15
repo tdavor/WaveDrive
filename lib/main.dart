@@ -163,6 +163,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
         if(!mounted)return;
         await checkUpdate(manual:true);
       });
+      WidgetsBinding.instance.ensureVisualUpdate();
       return;
     }
     if(autoResume&&recent.isNotEmpty&&radio.current==null){unawaited(radio.select(recent.first,List<Station>.of(recent)));}
