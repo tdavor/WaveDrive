@@ -393,7 +393,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
             },
           ),
           if(waveAdsEnabled)ValueListenableBuilder<bool>(
-            valueListenable:waveAds.privacyRequired,builder:(ctx,required,_)=>required?ListTile(
+            valueListenable:waveAds.privacyRequired,builder:(ctx,privacyRequired,_)=>privacyRequired?ListTile(
               leading:Icon(Icons.privacy_tip_outlined,color:cyan),
               title:Text(tr('Ad privacy choices','Integritetsval för annonser','Privatnost oglasa')),
               onTap:()async{
