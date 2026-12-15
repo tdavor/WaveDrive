@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.7',[
+    ReleaseChange('Improved Android Auto cold-start discovery: the native media browser responds without waiting for Flutter startup, and the shared audio engine starts when needed.','Förbättrad upptäckt vid kallstart i Android Auto: medietjänsten svarar utan att vänta på Flutter och den gemensamma ljudmotorn startas vid behov.','Poboljšano otkrivanje pri hladnom pokretanju Android Auta: medijski servis odgovara bez čekanja na Flutter, a zajednički audio engine pokreće se prema potrebi.'),
+  ]),
   ReleaseNotes('1.2.6',[
     ReleaseChange('Radio alarms use the Android alarm volume in Silent and Vibrate modes. Normal radio playback uses media volume. Do Not Disturb still respects system alarm permissions.','Radioalarm använder Androids alarmvolym i tyst läge och vibrationsläge. Vanlig radio använder medievolym. Stör ej följer systemets inställningar för alarm.','Radio alarm koristi Androidovu glasnoću alarma u tihom načinu rada i načinu vibracije. Obični radio koristi glasnoću medija. Način Ne ometaj poštuje sistemske postavke alarma.'),
   ]),
