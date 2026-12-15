@@ -74,20 +74,96 @@ jobs:
           name: WaveDrive-v1.2.8-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - name: Publish v1.2.8
+  runtime:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: WaveDrive-test-APK
+          path: candidate
+      - name: Download previous stable packages and verify signatures
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.2.8 --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
-            echo "Release already published"
+          set -euo pipefail
+          mkdir old
+          gh release download v1.2.7 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir old
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
+          for pair in 'arm32 armeabi-v7a' 'arm64 arm64-v8a' 'x86_64 x86_64'; do
+            read -r short abi <<< "$pair"
+            prev="old/WaveDrive-v1.2.7-$short.apk"
+            next="candidate/app-$abi-release.apk"
+            "$tools/apksigner" verify --print-certs "$prev" > old.certs
+            "$tools/apksigner" verify --print-certs "$next" > new.certs
+            diff <(grep 'certificate SHA-256 digest:' old.certs) <(grep 'certificate SHA-256 digest:' new.certs)
+            "$tools/zipalign" -c -P 16 4 "$next"
+            "$tools/aapt" dump badging "$next" > badging.txt
+            grep -F "name='com.wavedrive.wavedrive'" badging.txt
+            grep -F "versionName='1.2.8'" badging.txt
+            grep -F "native-code: '$abi'" badging.txt
+            "$tools/aapt" dump xmltree "$next" AndroidManifest.xml > manifest.txt
+            grep -A2 -F 'com.google.android.gms.ads.APPLICATION_ID' manifest.txt
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test release installation, upgrade and startup offline
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash scripts/smoke-release.sh
+  publish:
+    needs: [apk, runtime]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: WaveDrive-test-APK
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: WaveDrive-v1.2.8-Play-Bundle
+          path: bundle
+      - name: Publish verified v1.2.8
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v1.2.8
+          if gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
+            echo "Release already published; refusing to overwrite it"
             exit 0
           fi
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk WaveDrive-v1.2.8-arm64.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk WaveDrive-v1.2.8-arm32.apk
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk WaveDrive-v1.2.8-x86_64.apk
-          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.2.8.aab
-          if ! gh release view v1.2.8 >/dev/null 2>&1; then
-            gh release create v1.2.8 --draft --target "$GITHUB_SHA" --title "WaveDrive" --notes "Optional small AdMob footer banners on phone screens, with Google UMP privacy choices and no ads in Android Auto or Driving Mode."
+          # The deleted release left a lightweight tag pointing at the rejected build.
+          # Move only that exact stale tag, and only after all runtime checks pass.
+          old="$(git ls-remote origin "refs/tags/$tag" | cut -f1)"
+          if [[ -n "$old" && "$old" != "$GITHUB_SHA" ]]; then
+            test "$old" = "2d8d6a566c1ccdd7baedaf9b70e90b78ab626d1c"
+            git push --force-with-lease="refs/tags/$tag:$old" origin "$GITHUB_SHA:refs/tags/$tag"
+          elif [[ -z "$old" ]]; then
+            git push origin "$GITHUB_SHA:refs/tags/$tag"
           fi
-          gh release upload v1.2.8 WaveDrive-v1.2.8-*.apk WaveDrive-v1.2.8.aab --clobber
-          gh release edit v1.2.8 --draft=false --latest
+          test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$GITHUB_SHA"
+          cp candidate/app-arm64-v8a-release.apk WaveDrive-v1.2.8-arm64.apk
+          cp candidate/app-armeabi-v7a-release.apk WaveDrive-v1.2.8-arm32.apk
+          cp candidate/app-x86_64-release.apk WaveDrive-v1.2.8-x86_64.apk
+          cp bundle/app-release.aab WaveDrive-v1.2.8.aab
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --title "WaveDrive" --notes "Rebuilt WaveDrive with AdMob privacy choices and footer banners. Signed APKs checked for compatibility, installation, upgrade and startup on an Android emulator."
+          fi
+          gh release upload "$tag" WaveDrive-v1.2.8-*.apk WaveDrive-v1.2.8.aab --clobber
+          gh release edit "$tag" --draft=false --latest
