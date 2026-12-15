@@ -124,8 +124,14 @@ new = '''    def containsEmbeddingDependencies = configurations.any { configurat
     }'''
 if new not in code:
     assert code.count(old) == 1, 'Unexpected google_mobile_ads Gradle source'
-    source.write_text(code.replace(old, new, 1))
-print('Applied Google Mobile Ads Gradle compatibility fix')
+    code = code.replace(old, new, 1)
+# webview_flutter_android 4.31.x requires API 36 at compile time.
+# Match the compile SDK requirement without changing targetSdk or minSdk.
+if '    compileSdk 36\n' not in code:
+    assert code.count('    compileSdk 35\n') == 1, 'Unexpected google_mobile_ads compileSdk'
+    code = code.replace('    compileSdk 35\n', '    compileSdk 36\n', 1)
+source.write_text(code)
+print('Applied Google Mobile Ads Gradle and compileSdk 36 compatibility fixes')
 PYADS
 # just_audio 0.9.x does not expose ExoPlayer's network wake mode in Dart.
 # Enable it on the resolved Android player; ExoPlayer releases both locks on pause/stop.
