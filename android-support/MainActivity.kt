@@ -40,6 +40,12 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         WaveUpdateInstaller.resume(this)
+        // A permission change may recreate the process instead of delivering
+        // onActivityResult to the original Activity.
+        if (Build.VERSION.SDK_INT >= 26 && updatePrefs.getBoolean("awaiting_permission", false)
+            && packageManager.canRequestPackageInstalls()) {
+            continuePermissionInstall()
+        }
         // After a successful replacement, remove only the downloaded APK;
         // never clear the application's preferences or listening history.
         @Suppress("DEPRECATION")
@@ -59,18 +65,24 @@ class MainActivity : AudioServiceActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == updatePermissionRequest && Build.VERSION.SDK_INT >= 26) {
+            if (!updatePrefs.getBoolean("awaiting_permission", false)) return
             if (!packageManager.canRequestPackageInstalls()) {
+                updatePrefs.edit().remove("awaiting_permission").apply()
                 updateFailure("Installation permission was not granted")
                 return
             }
-            try {
-                prepareInstall { _, error ->
-                    if (error != null) updateFailure(error.message)
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("WaveDriveUpdate", "Update failed", e)
-                updateFailure(e.message)
-            }
+            continuePermissionInstall()
+        }
+    }
+
+    private fun continuePermissionInstall() {
+        // Clear first so Activity result and resume cannot start two sessions.
+        updatePrefs.edit().remove("awaiting_permission").commit()
+        try {
+            prepareInstall { _, error -> if (error != null) updateFailure(error.message) }
+        } catch (e: Exception) {
+            android.util.Log.e("WaveDriveUpdate", "Update failed", e)
+            updateFailure(e.message)
         }
     }
 
@@ -237,7 +249,13 @@ class MainActivity : AudioServiceActivity() {
                             if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
                                 // Android requires the initial source permission; resume automatically
                                 // after the user grants it, without a second WaveDrive button.
-                                startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), updatePermissionRequest)
+                                check(updatePrefs.edit().putBoolean("awaiting_permission", true).commit())
+                                try {
+                                    startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), updatePermissionRequest)
+                                } catch (e: Exception) {
+                                    updatePrefs.edit().remove("awaiting_permission").apply()
+                                    throw e
+                                }
                                 result.success("permission")
                             } else {
                                 prepareInstall { status, error ->
