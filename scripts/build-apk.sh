@@ -125,34 +125,13 @@ new = '''    def containsEmbeddingDependencies = configurations.any { configurat
 if new not in code:
     assert code.count(old) == 1, 'Unexpected google_mobile_ads Gradle source'
     code = code.replace(old, new, 1)
-# webview_flutter_android 4.31.x requires API 36 at compile time.
+# The resolved webview_flutter_android dependency requires API 36 at compile time.
 # Match the compile SDK requirement without changing targetSdk or minSdk.
 if '    compileSdk 36\n' not in code:
     assert code.count('    compileSdk 35\n') == 1, 'Unexpected google_mobile_ads compileSdk'
     code = code.replace('    compileSdk 35\n', '    compileSdk 36\n', 1)
 source.write_text(code)
 print('Applied Google Mobile Ads Gradle and compileSdk 36 compatibility fixes')
-# AGP's release lint crashes inside JavaDocParser while analyzing the generated
-# AndroidWebkitLibrary.g.kt in the transitive WebView plugin. Keep the app's
-# lint checks, compiler, tests and signing enabled; bypass only this library's
-# fatal release lint pass until the AGP lint implementation is compatible.
-webview = next(p for p in json.loads(config.read_text())['packages'] if p['name'] == 'webview_flutter_android')
-webview_root = Path(unquote(urlparse(urljoin(config.as_uri(), webview['rootUri'])).path))
-groovy = webview_root / 'android/build.gradle'
-kotlin = webview_root / 'android/build.gradle.kts'
-marker = '// WaveDrive: targeted WebView release lint workaround'
-if groovy.is_file():
-    gradle_file = groovy
-    workaround = '\n' + marker + '\nandroid { lint { checkReleaseBuilds = false } }\n'
-elif kotlin.is_file():
-    gradle_file = kotlin
-    workaround = '\n' + marker + '\nandroid { lint { checkReleaseBuilds = false } }\n'
-else:
-    raise RuntimeError('Cannot find webview_flutter_android Android Gradle project')
-gradle_code = gradle_file.read_text()
-if marker not in gradle_code:
-    gradle_file.write_text(gradle_code + workaround)
-print('Applied targeted WebView release lint workaround')
 PYADS
 # just_audio 0.9.x does not expose ExoPlayer's network wake mode in Dart.
 # Enable it on the resolved Android player; ExoPlayer releases both locks on pause/stop.

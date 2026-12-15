@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Select JDK 21 for Flutter and Gradle
+        run: |
+          java -version
+          flutter config --jdk-dir="$JAVA_HOME"
       - name: Install branding build dependency
         run: python3 -m pip install Pillow==11.3.0
       - name: Test search, release history and local listening data
