@@ -22,7 +22,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.10');
+const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.11');
 // Only the unpublished, ad-free CI fixture uses this mode.
 const updateTestFixture=bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE',defaultValue:false);
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
@@ -156,6 +156,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     if(state==AppLifecycleState.resumed){
       unawaited(_phoneStartup());
       unawaited(_presentReadyUpdate());
+      if(_deferredUpdate!=null)unawaited(checkUpdate());
     }
   }
   Future<void> _phoneStartup() async {
@@ -294,6 +295,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   ThemeData get radioTheme=>(lightTheme?ThemeData.light(useMaterial3:true):ThemeData.dark(useMaterial3:true)).copyWith(scaffoldBackgroundColor:background,colorScheme:ColorScheme.fromSeed(seedColor:accentPalette[accentIndex],brightness:lightTheme?Brightness.light:Brightness.dark));
   bool _updateReady=false,_updateAttempted=false,_presentingUpdate=false;
   WaveUpdate? _pendingUpdate;
+  WaveUpdate? _deferredUpdate;
   Future<void> _updateFailure(Object error,WaveUpdate? update) async {
     debugPrint('WaveDrive update: $error');
     if(!mounted)return;
@@ -374,13 +376,14 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     checkingUpdate=true;
     WaveUpdate? update;
     try{
-      update=await updater.check(appVersion);
+      update=_deferredUpdate??await updater.check(appVersion);
       if(!mounted)return;
       if(update==null){
         if(manual)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('You have the latest version','Du har senaste versionen','Imate najnoviju verziju'))));
         return;
       }
-      if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed)return;
+      if(WidgetsBinding.instance.lifecycleState!=AppLifecycleState.resumed){_deferredUpdate=update;return;}
+      _deferredUpdate=null;
       final selected=update;
       final approved=await showDialog<bool>(
         context:context,

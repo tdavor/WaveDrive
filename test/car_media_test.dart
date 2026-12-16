@@ -3,6 +3,14 @@ import 'package:wavedrive/car_media.dart';
 import 'package:wavedrive/radio_api.dart';
 
 void main(){
+  test('Android Auto root has four unique browsable categories and preserves discovery',(){
+    expect(carRootFolders,['car_presets','favorites','recent','discover']);
+    expect(carDiscoverFolders,['popular','countries','genres']);
+    expect({...carRootFolders,...carDiscoverFolders}.length,7);
+    for(final id in [...carRootFolders,...carDiscoverFolders]){
+      for(final lang in ['en','sv','hr']){expect(carFolderLabel(id,lang),isNotEmpty);}
+    }
+  });
   const station=Station('custom:1','Radio','https://example.com/live','','');
   test('station ID includes exact selected folder, even with special characters',(){
     for(final group in ['favorites','car_presets','favgroup:Rock / Švedska','country:SE']){

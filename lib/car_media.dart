@@ -39,3 +39,18 @@ List<Station> presetStations(Iterable<String> ids,Iterable<Station> favorites){
   }
   return (null,title);
 }
+
+/// Shared Dart catalogue contract. Native cold-start folders must mirror this
+/// structure; the Android build validates their IDs before packaging.
+const carRootFolders=<String>['car_presets','favorites','recent','discover'];
+const carDiscoverFolders=<String>['popular','countries','genres'];
+const carFolderLabels=<String,List<String>>{
+ 'car_presets':['Car presets','Bilfavoriter','Auto stanice'],
+ 'favorites':['Favorites','Favoriter','Omiljene'],
+ 'recent':['Recent','Senaste','Nedavno'],
+ 'discover':['Discover','Upptäck','Istraži'],
+ 'popular':['Popular stations','Populära stationer','Popularne stanice'],
+ 'countries':['Countries','Länder','Države'],
+ 'genres':['Genres','Genrer','Žanrovi'],
+};
+String carFolderLabel(String id,String language)=>carFolderLabels[id]![language=='sv'?1:language=='hr'?2:0];

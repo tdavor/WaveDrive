@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.11',[
+    ReleaseChange('Android Auto: native four-tab browse menu, bounded media-browser reconnection and improved connection diagnostics.','Android Auto: fyra inbyggda flikar, begränsade återanslutningsförsök och bättre anslutningsdiagnostik.','Android Auto: četiri glavne kategorije, ograničeni pokušaji ponovnog spajanja medijskog servisa i bolja dijagnostika.'),
+  ]),
   ReleaseNotes('1.2.10',[
     ReleaseChange('Save favorite songs from the player or song history. Search, sort, share and open Spotify or YouTube; favorites stay saved when history is cleared.','Spara favoritlåtar från spelaren eller låthistoriken. Sök, sortera, dela och öppna Spotify eller YouTube; favoriter finns kvar när historiken rensas.','Spremi omiljene pjesme iz playera ili povijesti. Pretraži, sortiraj, dijeli i otvori Spotify ili YouTube; favoriti ostaju spremljeni nakon brisanja povijesti.'),
   ]),

@@ -10,7 +10,7 @@ import json
 import shutil
 import threading
 
-TAG = "v1.2.10"
+TAG = "v1.2.11"
 NAME = f"WaveDrive-{TAG}-x86_64.apk"
 
 def start_server(apk):
@@ -30,6 +30,7 @@ def start_server(apk):
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/releases":
+                self.server.metadata_requests += 1
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(metadata)))
@@ -48,6 +49,7 @@ def start_server(apk):
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 18765), Handler)
     server.apk_requests = 0
+    server.metadata_requests = 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Serving signed candidate {apk}: {apk.stat().st_size} bytes, sha256={digest}", flush=True)
     return server
