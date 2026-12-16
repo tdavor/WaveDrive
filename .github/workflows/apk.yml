@@ -2,7 +2,7 @@ name: WaveDrive APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/android-auto-1211']
 permissions:
   contents: write
 jobs:
@@ -89,7 +89,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: WaveDrive-v1.2.10-Play-Bundle
+          name: WaveDrive-v1.2.11-Play-Bundle
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
   runtime:
@@ -110,11 +110,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir old
-          gh release download v1.2.9 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir old
+          gh release download v1.2.10 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir old
           tools="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)"
           for pair in 'arm32 armeabi-v7a' 'arm64 arm64-v8a' 'x86_64 x86_64'; do
             read -r short abi <<< "$pair"
-            prev="old/WaveDrive-v1.2.9-$short.apk"
+            prev="old/WaveDrive-v1.2.10-$short.apk"
             next="candidate/app-$abi-release.apk"
             "$tools/apksigner" verify --print-certs "$prev" > old.certs
             "$tools/apksigner" verify --print-certs "$next" > new.certs
@@ -122,7 +122,7 @@ jobs:
             "$tools/zipalign" -c -P 16 4 "$next"
             "$tools/aapt" dump badging "$next" > badging.txt
             grep -F "name='com.wavedrive.wavedrive'" badging.txt
-            grep -F "versionName='1.2.10'" badging.txt
+            grep -F "versionName='1.2.11'" badging.txt
             grep -F "native-code: '$abi'" badging.txt
             "$tools/aapt" dump xmltree "$next" AndroidManifest.xml > manifest.txt
             grep -A2 -F 'com.google.android.gms.ads.APPLICATION_ID' manifest.txt
@@ -180,6 +180,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   publish:
+    if: github.ref == 'refs/heads/main'
     needs: [apk, runtime, in-app-update]
     runs-on: ubuntu-latest
     permissions:
@@ -192,14 +193,14 @@ jobs:
           path: candidate
       - uses: actions/download-artifact@v4
         with:
-          name: WaveDrive-v1.2.10-Play-Bundle
+          name: WaveDrive-v1.2.11-Play-Bundle
           path: bundle
-      - name: Publish verified v1.2.10
+      - name: Publish verified v1.2.11
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v1.2.10
+          tag=v1.2.11
           if gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fxq false; then
             echo "Release already published; refusing to overwrite it"
             exit 0
@@ -211,12 +212,12 @@ jobs:
             test "$old" = "$GITHUB_SHA"
           fi
           test "$(git ls-remote origin "refs/tags/$tag" | cut -f1)" = "$GITHUB_SHA"
-          cp candidate/app-arm64-v8a-release.apk WaveDrive-v1.2.10-arm64.apk
-          cp candidate/app-armeabi-v7a-release.apk WaveDrive-v1.2.10-arm32.apk
-          cp candidate/app-x86_64-release.apk WaveDrive-v1.2.10-x86_64.apk
-          cp bundle/app-release.aab WaveDrive-v1.2.10.aab
+          cp candidate/app-arm64-v8a-release.apk WaveDrive-v1.2.11-arm64.apk
+          cp candidate/app-armeabi-v7a-release.apk WaveDrive-v1.2.11-arm32.apk
+          cp candidate/app-x86_64-release.apk WaveDrive-v1.2.11-x86_64.apk
+          cp bundle/app-release.aab WaveDrive-v1.2.11.aab
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft --title "WaveDrive" --notes "Favorite songs: save from the player or song history, search, sort and share. Signed packages checked for installation, upgrade and startup."
+            gh release create "$tag" --verify-tag --draft --title "WaveDrive" --notes "Android Auto: four native browse categories, bounded reconnect attempts and connection diagnostics. Signed packages checked for installation, upgrade and startup. Physical car validation pending."
           fi
-          gh release upload "$tag" WaveDrive-v1.2.10-*.apk WaveDrive-v1.2.10.aab --clobber
+          gh release upload "$tag" WaveDrive-v1.2.11-*.apk WaveDrive-v1.2.11.aab --clobber
           gh release edit "$tag" --draft=false --latest

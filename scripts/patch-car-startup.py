@@ -27,12 +27,16 @@ change(java / 'AudioService.java', [
         // is native; initialize the shared engine only when needed.
         android.util.Log.i("WaveDriveCar", "Media service ready for discovery");'''),
     ('    @Override\n    public int onStartCommand(final Intent intent, int flags, int startId) {',
-     '''    private boolean ensureWaveDriveEngine() {
+     '''    private final java.util.Set<String> waveBrowseRetries = new java.util.HashSet<>();
+
+    private boolean ensureWaveDriveEngine() {
         // The Activity and car must use the same engine and handler. Rebind
         // the listener if the service was recreated while the engine survived.
         try {
             flutterEngine = AudioServicePlugin.getFlutterEngine(this);
-            return AudioServicePlugin.attachWaveDriveServiceListener();
+            boolean attached = AudioServicePlugin.attachWaveDriveServiceListener();
+            if (!attached) android.util.Log.w("WaveDriveCar", "Audio handler not attached yet");
+            return attached;
         } catch (RuntimeException e) {
             android.util.Log.e("WaveDriveCar", "Unable to initialize audio engine", e);
             return false;
@@ -48,8 +52,16 @@ change(java / 'AudioService.java', [
         listener.onLoadChildren(parentMediaId, result, options);''',
      '''        if (!ensureWaveDriveEngine()) {
             result.sendResult(new ArrayList<>());
+            // Return promptly to the host, then allow one refresh per folder
+            // if the shared engine was temporarily unavailable.
+            if (waveBrowseRetries.size() < 32 && waveBrowseRetries.add(parentMediaId)) {
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (instance == this && ensureWaveDriveEngine()) notifyChildrenChanged(parentMediaId);
+                }, 750);
+            }
             return;
         }
+        waveBrowseRetries.remove(parentMediaId);
         listener.onLoadChildren(parentMediaId, result, options);'''),
     ('''        if (listener == null) {
             result.sendResult(null);
@@ -99,15 +111,20 @@ change(java / 'AudioService.java', [
      '''public void onLoadChildren(final String parentMediaId, final Result<List<MediaBrowserCompat.MediaItem>> result, Bundle options) {
         // The root must be available even when no phone Activity has started
         // and Dart is still initializing. Keep all playable content in Dart.
-        if (BROWSABLE_ROOT_ID.equals(parentMediaId)) {
+        if (BROWSABLE_ROOT_ID.equals(parentMediaId) || "discover".equals(parentMediaId)) {
             String lang = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
                     .getString("flutter.language", "en");
-            String[] ids = {"car_presets", "favorites", "recent", "popular", "countries", "genres"};
-            String[] labels = "sv".equals(lang)
-                    ? new String[]{"Bilfavoriter", "Favoriter", "Senaste", "Populära stationer", "Länder", "Genrer"}
-                    : "hr".equals(lang)
-                    ? new String[]{"Auto stanice", "Omiljene", "Nedavno", "Popularne stanice", "Države", "Žanrovi"}
-                    : new String[]{"Car presets", "Favorites", "Recent", "Popular stations", "Countries", "Genres"};
+            boolean discover = "discover".equals(parentMediaId);
+            String[] ids = discover
+                    ? new String[]{"popular", "countries", "genres"}
+                    : new String[]{"car_presets", "favorites", "recent", "discover"};
+            String[] labels = discover
+                    ? ("sv".equals(lang) ? new String[]{"Populära stationer", "Länder", "Genrer"}
+                    : "hr".equals(lang) ? new String[]{"Popularne stanice", "Države", "Žanrovi"}
+                    : new String[]{"Popular stations", "Countries", "Genres"})
+                    : ("sv".equals(lang) ? new String[]{"Bilfavoriter", "Favoriter", "Senaste", "Upptäck"}
+                    : "hr".equals(lang) ? new String[]{"Auto stanice", "Omiljene", "Nedavno", "Istraži"}
+                    : new String[]{"Car presets", "Favorites", "Recent", "Discover"});
             List<MediaBrowserCompat.MediaItem> children = new ArrayList<>();
             for (int i = 0; i < ids.length; i++) {
                 MediaDescriptionCompat description = new MediaDescriptionCompat.Builder()
@@ -117,7 +134,7 @@ change(java / 'AudioService.java', [
                 children.add(new MediaBrowserCompat.MediaItem(description,
                         MediaBrowserCompat.MediaItem.FLAG_BROWSABLE));
             }
-            android.util.Log.i("WaveDriveCar", "Native browse root returned");
+            android.util.Log.i("WaveDriveCar", "Native browse returned " + parentMediaId + " (" + children.size() + " folders)");
             result.sendResult(children);
             return;
         }'''),
@@ -164,6 +181,97 @@ change(java / 'AudioServicePlugin.java', [
      '''if (clientInterfaces.size() == 1) {
             // A new engine must queue callbacks until its Dart handler is ready.
             flutterReady = false;
+            configureResult = null;
+            cancelWaveReconnect();
             disconnect();'''),
 ])
-print('Applied WaveDrive native discovery and lazy shared audio engine fixes')
+
+# audio_service's browser callback previously left suspension unhandled.
+# Keep the existing shared engine/player. Rebind only the local browser, with
+# at most three retries. Never restart playback or launch a phone Activity.
+change(java / 'AudioServicePlugin.java', [
+    ('    private final MediaBrowserCompat.ConnectionCallback connectionCallback = new MediaBrowserCompat.ConnectionCallback() {',
+     '''    private final Handler waveReconnectHandler = new Handler(Looper.getMainLooper());
+    private int waveReconnectAttempts = 0;
+    private Runnable waveReconnectTask;
+
+    private void cancelWaveReconnect() {
+        if (waveReconnectTask != null) waveReconnectHandler.removeCallbacks(waveReconnectTask);
+        waveReconnectTask = null;
+        waveReconnectAttempts = 0;
+    }
+
+    private void waveConnectionLost(String reason) {
+        android.util.Log.w("WaveDriveCar", "Local media browser: " + reason);
+        if (applicationContext == null || clientInterface == null || waveReconnectTask != null) return;
+        if (mediaController != null) {
+            mediaController.unregisterCallback(controllerCallback);
+            mediaController = null;
+        }
+        if (waveReconnectAttempts >= 3) {
+            android.util.Log.e("WaveDriveCar", "Local media browser retry limit reached");
+            if (configureResult != null) {
+                Result pending = configureResult;
+                configureResult = null;
+                pending.error("Unable to reconnect WaveDrive media service", null, null);
+            }
+            for (ClientInterface client : clientInterfaces) client.setServiceConnectionFailed(true);
+            return;
+        }
+        final int attempt = ++waveReconnectAttempts;
+        waveReconnectTask = () -> {
+            waveReconnectTask = null;
+            if (applicationContext == null || clientInterface == null) return;
+            if (mediaBrowser != null && mediaBrowser.isConnected() && mediaController != null) {
+                cancelWaveReconnect();
+                return;
+            }
+            android.util.Log.i("WaveDriveCar", "Local media browser reconnect " + attempt);
+            if (mediaBrowser != null) mediaBrowser.disconnect();
+            mediaBrowser = null;
+            connect();
+        };
+        waveReconnectHandler.postDelayed(waveReconnectTask, 250L * (1L << (attempt - 1)));
+    }
+
+    private final MediaBrowserCompat.ConnectionCallback connectionCallback = new MediaBrowserCompat.ConnectionCallback() {'''),
+    ('                mediaController.registerCallback(controllerCallback);',
+     '''                mediaController.registerCallback(controllerCallback);
+                cancelWaveReconnect();
+                for (ClientInterface client : clientInterfaces) client.setServiceConnectionFailed(false);
+                android.util.Log.i("WaveDriveCar", "Local media browser connected");'''),
+    ('''            // TODO: Handle this
+            System.out.println("### UNHANDLED: onConnectionSuspended");''',
+     '''            waveConnectionLost("suspended");'''),
+    ('''            if (configureResult != null) {
+                configureResult.error("Unable to bind to AudioService. Please ensure you have declared a <service> element as described in the README.", null, null);
+            } else {
+                clientInterface.setServiceConnectionFailed(true);
+            }''',
+     '''            waveConnectionLost("connection failed");'''),
+    ('''                if (configureResult != null) {
+                    configureResult.error("onConnected error: " + e.getMessage(), null, null);
+                } else {
+                    clientInterface.setServiceConnectionFailed(true);
+                }''',
+     '''                waveConnectionLost("controller initialization failed");'''),
+    ('''            // This unbinds from the service allowing AudioService.onDestroy to
+            // happen which in turn allows the FlutterEngine to be destroyed.
+            disconnect();''',
+     '''            // A phone Activity detach must not cancel an in-flight car
+            // startup recovery. Normal service unbinding remains unchanged.
+            if (waveReconnectTask == null) disconnect();'''),
+    ('''                    if (mediaController != null) {
+                        result.success(mapOf());
+                    } else {
+                        configureResult = result;
+                    }''',
+     '''                    if (mediaController != null) {
+                        result.success(mapOf());
+                    } else {
+                        configureResult = result;
+                    }
+                    android.util.Log.i("WaveDriveCar", "Dart audio handler configured");'''),
+])
+
+print('Applied WaveDrive native discovery, four-tab catalog and bounded browser recovery')

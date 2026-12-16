@@ -79,6 +79,7 @@ class RadioHandler extends BaseAudioHandler {
     _language=language;
     _broadcast();
     refreshChildren(AudioService.browsableRootId);
+    refreshChildren('discover');
   }
   Future<List<String>> carPresetIds()=>_favoriteWrites.run(()async{
     final p=await SharedPreferences.getInstance();await p.reload();
@@ -387,7 +388,7 @@ class RadioHandler extends BaseAudioHandler {
     final raw=p.get(key);return Station.decodeList(raw is String?raw:null);
   }
   @override Future<List<MediaItem>> getChildren(String parentMediaId,[Map<String,dynamic>? options]) async {
-    if(parentMediaId==AudioService.browsableRootId||parentMediaId=='countries'||parentMediaId=='genres'){
+    if(parentMediaId==AudioService.browsableRootId||parentMediaId=='discover'||parentMediaId=='countries'||parentMediaId=='genres'){
       final p=await SharedPreferences.getInstance();await p.reload();
       final lang=p.getString('language')??'en';
       String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
@@ -396,7 +397,8 @@ class RadioHandler extends BaseAudioHandler {
         final prefix=parentMediaId=='countries'?'country:':'genre:';
         return groups.entries.map((entry)=>_folder(prefix+entry.key,tr(entry.value[0],entry.value[1],entry.value[2]))).toList();
       }
-      return [_folder('car_presets',tr('Car presets','Bilfavoriter','Auto stanice')),_folder('favorites',tr('Favorites','Favoriter','Omiljene')),_folder('recent',tr('Recent','Senaste','Nedavno')),_folder('popular',tr('Popular stations','Populära stationer','Popularne stanice')),_folder('countries',tr('Countries','Länder','Države')),_folder('genres',tr('Genres','Genrer','Žanrovi'))];
+      final ids=parentMediaId=='discover'?carDiscoverFolders:carRootFolders;
+      return ids.map((id)=>_folder(id,carFolderLabel(id,lang))).toList();
     }
     try{
       if(parentMediaId=='car_presets'){

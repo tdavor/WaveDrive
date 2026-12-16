@@ -13,6 +13,8 @@ install_launch() {
   adb install -r "$file"
   adb shell dumpsys package "$pkg" > package.txt
   grep -F "versionName=$version" package.txt
+  # Verify the exported media browse service resolves before opening the phone UI.
+  adb shell cmd package query-services --brief -a android.media.browse.MediaBrowserService -p "$pkg" | grep -F 'com.ryanheise.audioservice.AudioService'
   adb shell am force-stop "$pkg"
   adb logcat -c
   adb shell am start -W -n "$pkg/.MainActivity" | tee launch.txt
@@ -35,7 +37,7 @@ install_launch() {
   adb shell am force-stop "$pkg"
   echo "::endgroup::"
 }
-install_launch 'Fresh previous version' old/WaveDrive-v1.2.9-x86_64.apk 1.2.9
-install_launch 'Upgrade to rebuilt 1.2.10' candidate/app-x86_64-release.apk 1.2.10
+install_launch 'Fresh previous version' old/WaveDrive-v1.2.10-x86_64.apk 1.2.10
+install_launch 'Upgrade to rebuilt 1.2.11' candidate/app-x86_64-release.apk 1.2.11
 adb uninstall "$pkg"
-install_launch 'Fresh rebuilt 1.2.10' candidate/app-x86_64-release.apk 1.2.10
+install_launch 'Fresh rebuilt 1.2.11' candidate/app-x86_64-release.apk 1.2.11

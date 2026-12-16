@@ -1,4 +1,4 @@
-"""Exercise the updater against the exact signed v1.2.10 release candidate.
+"""Exercise the updater against the exact signed v1.2.11 release candidate.
 Only the unpublished fixture uses loopback transport. No credentials enter the APK.
 """
 import re
@@ -87,9 +87,9 @@ try:
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         current = version()
-        if current and current.group(1) == "1.2.10":
+        if current and current.group(1) == "1.2.11":
             assert server.apk_requests > 0, "Candidate was not downloaded through the updater"
-            print("In-app update from fixture 1.2.9 to exact signed candidate 1.2.10 succeeded", flush=True)
+            print("In-app update from fixture 1.2.9 to exact signed candidate 1.2.11 succeeded", flush=True)
             break
         time.sleep(2)
     else:
