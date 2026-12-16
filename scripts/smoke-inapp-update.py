@@ -23,6 +23,7 @@ DIAGNOSTICS = Path("update-diagnostics")
 DIAGNOSTICS.mkdir(exist_ok=True)
 UI_PATH = "/data/local/tmp/wave-ui.xml"
 last_labels = None
+launcher_recoveries = 0
 
 def nodes():
     global last_labels
@@ -46,10 +47,38 @@ def capture_diagnostics():
     (DIAGNOSTICS / "activity.txt").write_text(adb("shell", "dumpsys", "activity", "activities", check=False), encoding="utf-8")
     (DIAGNOSTICS / "logcat.txt").write_text(adb("logcat", "-d", "-v", "brief", check=False), encoding="utf-8")
 
-def tap_label(labels, seconds=100):
+def tap_node(node):
+    bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+    if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+        return False
+    adb("shell", "input", "tap", str((bounds[0]+bounds[2])//2), str((bounds[1]+bounds[3])//2))
+    return True
+
+def recover_launcher(parsed):
+    global launcher_recoveries
+    # Handle ONLY the system launcher ANR. Never dismiss a WaveDrive or
+    # Package Installer error, or replace the actual update approval.
+    labels = [v for node in parsed for v in (node.get("text", ""), node.get("content-desc", ""))]
+    if not any("Pixel Launcher isn't responding" in v or "Pixel Launcher isn’t responding" in v for v in labels):
+        return False
+    if launcher_recoveries >= 3:
+        raise RuntimeError("Emulator Pixel Launcher repeatedly stopped responding")
+    for node in parsed:
+        if node.get("text") == "Close app" and node.get("package") == "android" and tap_node(node):
+            launcher_recoveries += 1
+            print("Recovered unrelated Pixel Launcher ANR", flush=True)
+            time.sleep(2)
+            adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+            return True
+    return False
+
+def tap_label(labels, seconds=100, recover=False):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        for node in nodes():
+        parsed = nodes()
+        if recover and recover_launcher(parsed):
+            continue
+        for node in parsed:
             values = [node.get("text", ""), node.get("content-desc", "")]
             if any(part.strip() in labels for value in values for part in value.splitlines()) and node.get("enabled", "true") != "false":
                 bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
@@ -68,6 +97,11 @@ try:
     adb("shell", "svc", "wifi", "enable")
     adb("shell", "svc", "data", "enable")
     adb("shell", "input", "keyevent", "82")
+    # The boot-completed flag alone does not mean the launcher is ready.
+    # Disable background ANR dialogs only in this disposable CI emulator.
+    adb("shell", "settings", "put", "secure", "anr_show_background", "0")
+    adb("shell", "am", "force-stop", "com.google.android.apps.nexuslauncher")
+    time.sleep(5)
     print(adb("install", "fixture/update-fixture.apk", timeout=90), flush=True)
     assert version() and version().group(1) == "1.2.9"
     # Pregrant only the install-source setting to focus this regression test
@@ -77,7 +111,7 @@ try:
     print(adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity"), flush=True)
     # CI fixture bypasses unrelated startup dialogs, but displays the same
     # actual update approval dialog as the production app.
-    tap_label({"Update now"}, seconds=150)
+    tap_label({"Update now"}, seconds=180, recover=True)
     # Android installer is reached only after the actual candidate download,
     # checksum, package, version and signing-certificate verification.
     tap_label({"Update", "Install"}, seconds=360)
@@ -88,6 +122,7 @@ try:
     while time.monotonic() < deadline:
         current = version()
         if current and current.group(1) == "1.2.11":
+            assert server.metadata_requests > 0, "Release metadata was not requested"
             assert server.apk_requests > 0, "Candidate was not downloaded through the updater"
             print("In-app update from fixture 1.2.9 to exact signed candidate 1.2.11 succeeded", flush=True)
             break
