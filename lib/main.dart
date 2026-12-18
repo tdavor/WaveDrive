@@ -22,7 +22,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.11');
+const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.12');
 // Only the unpublished, ad-free CI fixture uses this mode.
 const updateTestFixture=bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE',defaultValue:false);
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';

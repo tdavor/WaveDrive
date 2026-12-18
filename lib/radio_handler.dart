@@ -135,7 +135,7 @@ class RadioHandler extends BaseAudioHandler {
   void _replaceActive(List<Station> list){
     final seen=<String>{};
     _active=[for(final s in list)if(s.valid&&seen.add(s.id))s].take(100).toList();
-    queue.add(_active.map(item).toList());
+    queue.add(_active.map(_queueItem).toList());
   }
   void _waitForNetwork(int generation){
     if(!_valid(generation)||!_offline||_offlineProbe!=null)return;
@@ -204,7 +204,7 @@ class RadioHandler extends BaseAudioHandler {
     final results=await Future.wait(stations.map(artwork.prepare));
     if(results.any((changed)=>changed)){
       refreshChildren(group);
-      if(_activeGroup==group)queue.add(_active.map(item).toList());
+      if(_activeGroup==group)queue.add(_active.map(_queueItem).toList());
     }
   }
   Station? current;
@@ -362,8 +362,11 @@ class RadioHandler extends BaseAudioHandler {
   }
   MediaItem item(Station s)=>MediaItem(id:s.id,title:s.name,isLive:true,album:s.country,displayTitle:s.name,displaySubtitle:s.country,artUri:artwork.uri(s),extras:{'url':s.url,'country':s.country,'logo':s.logo,'stationName':s.name,'bitrate':s.bitrate,'codec':s.codec});
   MediaItem _browseItem(Station s,String group)=>item(s).copyWith(id:CarStationId(group,s.id).encode());
+  // The host associates the expanded player with the browsed media ID.
+  // Keep the session metadata and queue IDs consistent with the chosen folder.
+  MediaItem _queueItem(Station s)=>_activeGroup==null?item(s):_browseItem(s,_activeGroup!);
   MediaItem _playingItem(Station s){
-    final base=item(s);
+    final base=_queueItem(s);
     final song=nowPlaying.value;
     final (artist,title)=splitTrack(song);
     final path=artwork.localPath(s);
@@ -372,7 +375,7 @@ class RadioHandler extends BaseAudioHandler {
   Future<void> _preparePlayingArtwork(Station s,int generation) async {
     if(await artwork.prepare(s,priority:true)&&_valid(generation)&&current?.id==s.id){
       mediaItem.add(_playingItem(current!));
-      queue.add(_active.map(item).toList());
+      queue.add(_active.map(_queueItem).toList());
     }
   }
   static const _countries=<String,List<String>>{

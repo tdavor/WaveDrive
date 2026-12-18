@@ -28,6 +28,8 @@ drawable.mkdir(parents=True, exist_ok=True)
 square(432, 88).save(drawable/'wavedrive_launcher_foreground.png', optimize=True)
 square(288, 56).save(drawable/'wavedrive_system_splash.png', optimize=True)
 square(384).save(drawable/'wavedrive_launch_logo.png', optimize=True)
+# Media hosts can load this plain PNG without adaptive-icon masking.
+square(192).save(drawable/'wavedrive_car_launcher.png', optimize=True)
 adaptive = '''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@android:color/black"/>
     <foreground android:drawable="@drawable/wavedrive_launcher_foreground"/>

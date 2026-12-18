@@ -14,6 +14,9 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.2.12',[
+    ReleaseChange('Android Auto: dedicated launcher artwork, consistent browser capabilities before app startup, and matching station IDs between browse and playback. Added external media-browser regression checks.','Android Auto: separat startikon, konsekventa webbläsarfunktioner före appstart och matchande stations-ID vid bläddring och uppspelning. Externa mediebläddrartester.','Android Auto: zasebna ikona, dosljedna konfiguracija medijskog servisa prije pokretanja aplikacije i usklađeni ID-jevi stanica u izborniku i playeru. Dodan test vanjskog medijskog klijenta.'),
+  ]),
   ReleaseNotes('1.2.11',[
     ReleaseChange('Android Auto: native four-tab browse menu, bounded media-browser reconnection and improved connection diagnostics.','Android Auto: fyra inbyggda flikar, begränsade återanslutningsförsök och bättre anslutningsdiagnostik.','Android Auto: četiri glavne kategorije, ograničeni pokušaji ponovnog spajanja medijskog servisa i bolja dijagnostika.'),
   ]),
