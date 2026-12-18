@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.wavedrive.carprobe">
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
+    <queries>
+        <intent><action android:name="android.media.browse.MediaBrowserService"/></intent>
+        <package android:name="com.wavedrive.wavedrive"/>
+    </queries>
+    <application android:label="WaveDrive CI media probe"/>
+    <instrumentation android:name=".CarProbe" android:targetPackage="com.wavedrive.carprobe"/>
+</manifest>

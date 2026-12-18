@@ -40,6 +40,8 @@ Radio alarm configuration · What's New – recent release history
 - Background audio playback with the phone screen turned off.
 
 ### Android Auto
+- GitHub APKs require Android Auto's own developer option **Unknown sources**. If the launcher does not list WaveDrive, disconnect the car and recheck Customize launcher, clear only the Android Auto cache, and reconnect while parked. Play-installed and sideloaded builds can be treated differently by the host. A phone media card by itself does not prove native Android Auto discovery.
+- Release checks use an independent Android media browser to verify service discovery, launcher resources, the native root, and a Dart-backed submenu without opening WaveDrive on the phone. Physical car validation is still required.
 - Car presets: select and reorder up to ten favorites in Settings.
 - Add or remove the current favorite through supported car player actions.
 - Browse-folder-aware station queue, including presets and favorite groups; select a queue item or use steering-wheel skip.

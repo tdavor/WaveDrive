@@ -91,6 +91,10 @@ change(java / 'AudioService.java', [
             if (listener == null) return;''',
      '''        public void onPlayFromMediaId(final String mediaId, final Bundle extras) {
             if (!ensureWaveDriveEngine()) return;'''),
+    ('''        public void onPlayFromSearch(final String query, final Bundle extras) {
+            if (listener == null) return;''',
+     '''        public void onPlayFromSearch(final String query, final Bundle extras) {
+            if (!ensureWaveDriveEngine()) return;'''),
     ('''        public void onPrepare() {
             if (listener == null) return;''',
      '''        public void onPrepare() {
@@ -103,10 +107,24 @@ change(java / 'AudioService.java', [
             if (listener == null) return false;''',
      '''        public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
             if (!ensureWaveDriveEngine()) return false;'''),
+    ('''PlaybackStateCompat.Builder stateBuilder = new PlaybackStateCompat.Builder()
+                .setActions(AUTO_ENABLED_ACTIONS);''',
+     '''PlaybackStateCompat.Builder stateBuilder = new PlaybackStateCompat.Builder()
+                .setActions(AUTO_ENABLED_ACTIONS)
+                .setState(PlaybackStateCompat.STATE_STOPPED, 0, 0f);'''),
+    ('case idle: return PlaybackStateCompat.STATE_NONE;', 'case idle: return PlaybackStateCompat.STATE_STOPPED;'),
     ('final int cacheSize = maxMemory / 8;', 'final int cacheSize = Math.min(maxMemory / 8, 16 * 1024);'),
     ('public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {',
      '''public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
         android.util.Log.i("WaveDriveCar", "Media browser root: " + clientPackageName);'''),
+    ('Bundle extras = config.getBrowsableRootExtras();',
+     '''Bundle configured = config.getBrowsableRootExtras();
+        Bundle extras = configured == null ? new Bundle() : new Bundle(configured);
+        // Keep discovery capabilities identical before and after the Dart
+        // engine starts. The host can render the media hierarchy immediately.
+        extras.putBoolean(CONTENT_STYLE_SUPPORTED, true);
+        extras.putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST_ITEM_HINT_VALUE);
+        extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST_ITEM_HINT_VALUE);'''),
     ('public void onLoadChildren(final String parentMediaId, final Result<List<MediaBrowserCompat.MediaItem>> result, Bundle options) {',
      '''public void onLoadChildren(final String parentMediaId, final Result<List<MediaBrowserCompat.MediaItem>> result, Bundle options) {
         // The root must be available even when no phone Activity has started
@@ -136,6 +154,13 @@ change(java / 'AudioService.java', [
             }
             android.util.Log.i("WaveDriveCar", "Native browse returned " + parentMediaId + " (" + children.size() + " folders)");
             result.sendResult(children);
+            // Warm the already-shared engine only after the native catalogue
+            // has been delivered. No phone Activity is needed.
+            if (BROWSABLE_ROOT_ID.equals(parentMediaId)) {
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (instance == this) ensureWaveDriveEngine();
+                });
+            }
             return;
         }'''),
     ('mediaSession.setMetadata(mediaMetadata);',

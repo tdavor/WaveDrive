@@ -10,7 +10,7 @@ import json
 import shutil
 import threading
 
-TAG = "v1.2.11"
+TAG = "v1.2.12"
 NAME = f"WaveDrive-{TAG}-x86_64.apk"
 
 def start_server(apk):
