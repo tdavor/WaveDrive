@@ -20,14 +20,21 @@ adb install -r candidate/app-x86_64-release.apk
 adb install -r "$work/probe.apk"
 adb shell am force-stop "$pkg"
 adb logcat -c
-adb shell am instrument -w "$probe/.CarProbe" | tee car-browser-test.txt
-grep -F 'WAVEDRIVE_CAR_PROBE_PASS' car-browser-test.txt
-grep -F 'INSTRUMENTATION_CODE: -1' car-browser-test.txt
+# Pretty instrumentation output hides the final protocol result code.
+# Use raw output so both the probe's marker and Android's result are verified.
+probe_exit=0
+adb shell am instrument -w -r "$probe/.CarProbe" | tee car-browser-test.txt || probe_exit=$?
+# Preserve diagnostic evidence even when the probe or its assertions fail.
 adb shell dumpsys activity activities > car-activities.txt
+adb logcat -d -b crash > car-crash.txt
+if [[ "$probe_exit" -ne 0 ]] || ! grep -Fq 'WAVEDRIVE_CAR_PROBE_PASS:' car-browser-test.txt || ! grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' car-browser-test.txt; then
+  echo '::error::Independent media browser probe did not return PASS and Android RESULT_OK'
+  exit 1
+fi
 if grep -E 'mResumedActivity|topResumedActivity' car-activities.txt | grep -F "$pkg"; then
   echo '::error::Media browsing unexpectedly opened the phone Activity'
   exit 1
 fi
-adb logcat -d -b crash > car-crash.txt
 if grep -F "$pkg" car-crash.txt; then exit 1; fi
+echo 'Independent media browser probe passed; no phone Activity or WaveDrive crash detected'
 adb shell am force-stop "$pkg"
