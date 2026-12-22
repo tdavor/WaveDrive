@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'radio_handler.dart';
+import 'smart_stream.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'release_notes.dart';
 import 'listening_store.dart';
 import 'favorite_songs.dart';
@@ -22,7 +24,7 @@ part 'features.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.2.12');
+const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.3.0');
 // Only the unpublished, ad-free CI fixture uses this mode.
 const updateTestFixture=bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE',defaultValue:false);
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
@@ -451,6 +453,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           ListTile(leading:Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
           ListTile(leading:Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
           ListTile(leading:Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
+          ListTile(leading:Icon(Icons.network_check,color:cyan),title:const Text('Smart Stream'),subtitle:Text(tr('Backup streams and mobile data','Reservströmmar och mobildata','Rezervni streamovi i mobilni podaci')),onTap:smartStreamSettings),
           ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Car presets','Bilfavoriter','Auto stanice')),subtitle:Text(tr('Choose up to 10 favorites for Android Auto','Välj upp till 10 favoriter för Android Auto','Odaberi do 10 favorita za Android Auto')),onTap:carPresetsPage),
           ListTile(leading:Icon(Icons.directions_car_outlined,color:cyan),title:Text(tr('Driving mode','Körläge','Driving Mode')),onTap:drivingPage),
           ListTile(leading:Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
@@ -530,6 +533,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           const SizedBox(height:28),
           Text(s.name,textAlign:TextAlign.center,style:const TextStyle(fontSize:28,fontWeight:FontWeight.w800)),
           const SizedBox(height:6),Text(s.country,style:TextStyle(color:muted)),
+          TextButton.icon(onPressed:()=>shareStation(s),icon:const Icon(Icons.share_outlined,size:18),label:Text(tr('Share station','Dela station','Podijeli stanicu'))),
           TextButton.icon(onPressed:()=>streamInfo(s),icon:const Icon(Icons.info_outline,size:18),label:Text(tr('Stream information','Ströminformation','Informacije o streamu'))),
           const SizedBox(height:24),
           Row(mainAxisAlignment:MainAxisAlignment.center,children:[
@@ -582,7 +586,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           if(loading&&tab==0)const SliverToBoxAdapter(child:LinearProgressIndicator()),
           if(tab==0&&!loading&&error.isEmpty&&stations.isEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(tr('No stations found','Inga stationer hittades','Nema pronađenih stanica')))),
           if(error.isNotEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(error))),
-          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:()async{try{await radio.setFavorite(s,!liked);}catch(_){if(mounted)_notice(tr('Could not save favorite','Kunde inte spara favorit','Favorit nije spremljen'));}}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
+          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),onLongPress:()=>shareStation(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:()async{try{await radio.setFavorite(s,!liked);}catch(_){if(mounted)_notice(tr('Could not save favorite','Kunde inte spara favorit','Favorit nije spremljen'));}}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
         ])),
         if(current!=null) Container(margin:const EdgeInsets.fromLTRB(12,4,12,8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:miniPanel,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(tr('NOW PLAYING','SPELAS NU','TRENUTNO SVIRA'),style:TextStyle(color:cyan,fontSize:10,letterSpacing:1.5)),
