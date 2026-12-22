@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
+import 'smart_stream.dart';
 import 'listening_store.dart';
 import 'car_artwork.dart';
 import 'serial_commands.dart';
@@ -151,6 +152,7 @@ class RadioHandler extends BaseAudioHandler {
     if(signature==_networkSignature)return;
     final wasOffline=_offline;
     _networkSignature=signature;
+    _mobile=results.contains(ConnectivityResult.mobile)&&!results.contains(ConnectivityResult.wifi)&&!results.contains(ConnectivityResult.ethernet);
     _offline=results.isEmpty||results.every((r)=>r==ConnectivityResult.none);
     _networkDebounce?.cancel();
     _offlineProbe?.cancel();_offlineProbe=null;
@@ -210,6 +212,27 @@ class RadioHandler extends BaseAudioHandler {
   Station? current;
   int _generation=0;
   bool _wanted=false, _opening=false, _recovering=false;
+  bool _mobile=false;
+  bool smartStream=true, saveMobile=false;
+  Station? resolvedStream;
+  String? _lastStreamUrl;
+  int _streamFailures=0;
+  Future<Station> _resolveStream(Station station,int generation)async{
+    if(station.id.startsWith('custom:')||station.country.trim().isEmpty)return station;
+    final prefs=await SharedPreferences.getInstance();
+    smartStream=prefs.getBool('smart_stream')??true;
+    saveMobile=prefs.getBool('save_mobile')??false;
+    final saver=saveMobile&&_mobile;
+    if(!smartStream||(!saver&&_streamFailures==0))return station;
+    final request=SearchCancellation();
+    try{
+      final rows=await api.search(streamName(station.name),'',cancellation:request)
+          .timeout(Duration(seconds:_streamFailures==0?2:4));
+      if(!_valid(generation))return station;
+      final choices=streamChoices(station,rows,saveData:saver);
+      return nextStream(choices,_streamFailures>0?_lastStreamUrl:null);
+    }finally{request.cancel();}
+  }
   int _attempt=0;
   String? _failure;
   Timer? _retry, _stall, _stable;
@@ -220,6 +243,7 @@ class RadioHandler extends BaseAudioHandler {
     if(!_valid(generation)||_opening||_retry!=null)return;
     if(_offline){_recovering=true;_broadcast();_waitForNetwork(generation);return;}
     _stall?.cancel();_stall=null;_stable?.cancel();_stable=null;
+    _streamFailures++;
     if(_attempt>=_maxRetries&&!_hasPlayed){
       _wanted=false;_alarmPlayback=false;_recovering=false;_failure='Stream unavailable: '+reason;
       listening.observe(null,null,false);
@@ -254,7 +278,7 @@ class RadioHandler extends BaseAudioHandler {
     }
     if(state.playing&&state.processingState==ProcessingState.ready){
       _hasPlayed=true;
-      _stable??=Timer(const Duration(seconds:60),(){_stable=null;if(_valid(generation))_attempt=0;});
+      _stable??=Timer(const Duration(seconds:60),(){_stable=null;if(_valid(generation)){_attempt=0;_streamFailures=0;}});
     }else{_stable?.cancel();_stable=null;}
   }
   StreamSubscription<IcyMetadata?>? _icySub;
@@ -507,6 +531,7 @@ class RadioHandler extends BaseAudioHandler {
     _isFavorite=_favoriteCache.any((entry)=>entry.id==s.id);
     listening.observe(null,null,false);
     listening.newStation(s.id);
+    _lastStreamUrl=null;_streamFailures=0;resolvedStream=null;
     current=s;nowPlaying.add(null);mediaItem.add(_playingItem(s));
     _broadcast();
     unawaited(_preparePlayingArtwork(s,generation));
@@ -552,14 +577,21 @@ class RadioHandler extends BaseAudioHandler {
           if(generation==_generation)_broadcast();return;
         }
       }
+      final candidate=await Future.any<Station>([
+        _resolveStream(s,generation).catchError((Object _)=>s),
+        cancellation.future.then((_)=>s),
+      ]);
+      if(!_valid(generation))return;
+      _lastStreamUrl=candidate.url;
       final loaded=await Future.any<bool>([
-        player.setUrl(s.url).then((_)=>true),
+        player.setUrl(candidate.url).then((_)=>true),
         cancellation.future.then((_)=>false),
       ]).timeout(const Duration(seconds:20));
       if(!loaded||!_valid(generation)){
         await player.stop();
         return;
       }
+      resolvedStream=candidate;
       _subscribeMetadata(s,generation);
       unawaited(restoreEqualizer());
       if(!_valid(generation))return;
@@ -602,6 +634,7 @@ class RadioHandler extends BaseAudioHandler {
     if(_wanted&&(_opening||_recovering||player.playing))return;
     final generation=_newGeneration();
     _cancelTimers();_wanted=true;_keepPausedSession=true;_attempt=0;_failure=null;_opening=true;_recovering=false;_broadcast();
+    _lastStreamUrl=null;_streamFailures=0;
     // Never call play on a paused decoder. Every resume obtains a fresh URL
     // load; live HLS starts at the server's live edge, HTTP radio reconnects.
     await _connect(s,generation);

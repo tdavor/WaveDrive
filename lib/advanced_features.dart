@@ -274,7 +274,64 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     return result;
   }
 
-  void streamInfo(Station station){
+  Future<void> smartStreamSettings()async{
+    final prefs=await SharedPreferences.getInstance();
+    if(!mounted)return;
+    var enabled=prefs.getBool('smart_stream')??true;
+    var save=prefs.getBool('save_mobile')??false;
+    var busy=false;
+    await showDialog<void>(context:context,builder:(dialog)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
+      Future<void> change(bool master,bool value)async{
+        refresh(()=>busy=true);
+        try{
+          if(!await prefs.setBool(master?'smart_stream':'save_mobile',value))throw StateError('save');
+          if(master){enabled=value;}else{save=value;}
+        }catch(_){_notice(tr('Could not save','Kunde inte spara','Spremanje nije uspjelo'));}
+        finally{if(ctx.mounted)refresh(()=>busy=false);}
+      }
+      return AlertDialog(title:const Text('Smart Stream'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        SwitchListTile(contentPadding:EdgeInsets.zero,value:enabled,onChanged:busy?null:(v)=>change(true,v),
+          title:Text(tr('Automatic fallback','Automatiskt byte','Automatski prijelaz')),
+          subtitle:Text(tr('Try another stream with the same station name and country after a failure.','Prova en annan ström med samma stationsnamn och land vid avbrott.','Nakon prekida pokušaj drugi stream s istim nazivom stanice i državom.'))),
+        SwitchListTile(contentPadding:EdgeInsets.zero,value:save,onChanged:busy||!enabled?null:(v)=>change(false,v),
+          title:Text(tr('Save mobile data','Spara mobildata','Štedi mobilne podatke')),
+          subtitle:Text(tr('Prefer lower bitrates on mobile data at the next connection, when available.','Välj lägre bithastighet på mobilnät vid nästa anslutning om möjligt.','Na mobilnoj mreži pri sljedećem spajanju odaberi niži bitrate ako postoji.'))),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialog),child:Text(tr('Done','Klar','Gotovo')))]);
+    })));
+  }
+
+  Future<void> shareStation(Station station)async{
+    final source=radio.current?.id==station.id?radio.resolvedStream??station:station;
+    final link=stationLink(source);
+    if(link==null){_notice(tr('This address cannot be shared','Adressen kan inte delas','Ovu adresu nije moguće podijeliti'));return;}
+    final label=tr('Share station','Dela station','Podijeli stanicu');
+    if(station.id.startsWith('custom:')||Uri.parse(link).hasQuery||Uri.parse(link).hasFragment){
+      final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:Text(label),content:SingleChildScrollView(child:Text(tr('Check the full address for private access tokens before sharing.','Kontrollera att adressen inte innehåller privata åtkomstnycklar.','Prije dijeljenja provjeri sadrži li adresa privatne pristupne podatke.')+'\n\n'+link)),actions:[
+        TextButton(onPressed:()=>Navigator.pop(d,false),child:Text(tr('Cancel','Avbryt','Odustani'))),
+        TextButton(onPressed:()=>Navigator.pop(d,true),child:Text(tr('Continue','Fortsätt','Nastavi')))]));
+      if(ok!=true||!mounted)return;
+    }
+    await showDialog<void>(context:context,builder:(d)=>Theme(data:radioTheme,child:AlertDialog(
+      title:Text(station.name,maxLines:2,overflow:TextOverflow.ellipsis),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        QrImageView(data:link,size:230,backgroundColor:Colors.white,padding:const EdgeInsets.all(16),semanticsLabel:label),
+        const SizedBox(height:12),SelectableText(link,maxLines:3,style:const TextStyle(fontSize:13)),
+        ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.copy),title:Text(tr('Copy link','Kopiera länk','Kopiraj poveznicu')),onTap:()async{
+          await Clipboard.setData(ClipboardData(text:link));
+          if(d.mounted)Navigator.pop(d);
+          _notice(tr('Link copied','Länk kopierad','Poveznica kopirana'));
+        }),
+        FilledButton.icon(icon:const Icon(Icons.share_outlined),label:Text(label),onPressed:()async{
+          try{
+            final name=station.name;
+            await _RadioHomeState._batteryChannel.invokeMethod<bool>('shareSong',{'title':'WaveDrive • '+(name.length>90?name.substring(0,90):name)+'\n'+link});
+          }catch(_){_notice(tr('Could not share','Kunde inte dela','Dijeljenje nije uspjelo'));}
+        }),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:Text(tr('Close','Stäng','Zatvori')))])));
+  }
+
+  void streamInfo(Station original){
+    final station=radio.current?.id==original.id?radio.resolvedStream??original:original;
     final mb=ListeningStore.estimatedMbPerHour(station.bitrate);
     final unknown=tr('Unknown','Okänd','Nepoznato');
     showDialog<void>(context:context,builder:(d)=>Theme(data:radioTheme,child:AlertDialog(

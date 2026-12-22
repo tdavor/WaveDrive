@@ -14,6 +14,10 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.3.0',[
+    ReleaseChange('Smart Stream: try backup streams and optionally save mobile data.','Smart Stream: prova reservströmmar och spara mobildata om du vill.','Smart Stream: rezervni streamovi i opcionalna štednja mobilnih podataka.'),
+    ReleaseChange('Share a station from the player or long-press a station for a link and QR code.','Dela från spelaren eller håll in en station för länk och QR-kod.','Podijeli stanicu iz playera ili je dugo pritisni za poveznicu i QR kod.'),
+  ]),
   ReleaseNotes('1.2.12',[
     ReleaseChange('Android Auto: dedicated launcher artwork, consistent browser capabilities before app startup, and matching station IDs between browse and playback. Added external media-browser regression checks.','Android Auto: separat startikon, konsekventa webbläsarfunktioner före appstart och matchande stations-ID vid bläddring och uppspelning. Externa mediebläddrartester.','Android Auto: zasebna ikona, dosljedna konfiguracija medijskog servisa prije pokretanja aplikacije i usklađeni ID-jevi stanica u izborniku i playeru. Dodan test vanjskog medijskog klijenta.'),
   ]),

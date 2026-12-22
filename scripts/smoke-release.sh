@@ -37,7 +37,7 @@ install_launch() {
   adb shell am force-stop "$pkg"
   echo "::endgroup::"
 }
-install_launch 'Fresh previous version' old/WaveDrive-v1.2.11-x86_64.apk 1.2.11
-install_launch 'Upgrade to rebuilt 1.2.12' candidate/app-x86_64-release.apk 1.2.12
+install_launch 'Fresh previous version' old/WaveDrive-v1.2.12-x86_64.apk 1.2.12
+install_launch 'Upgrade to rebuilt 1.3.0' candidate/app-x86_64-release.apk 1.3.0
 adb uninstall "$pkg"
-install_launch 'Fresh rebuilt 1.2.12' candidate/app-x86_64-release.apk 1.2.12
+install_launch 'Fresh rebuilt 1.3.0' candidate/app-x86_64-release.apk 1.3.0
