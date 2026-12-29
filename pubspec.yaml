@@ -1,7 +1,7 @@
 name: wavedrive
 description: Your road. Your radio.
 publish_to: none
-version: 1.3.0+35
+version: 1.4.0+36
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
