@@ -130,9 +130,12 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "bluetoothSave" -> {
                         try {
-                            result.success(WaveBluetooth.save(this, call.argument<Boolean>("enabled") ?: false, call.argument<String>("address")))
+                            result.success(WaveBluetooth.save(this, call.argument<Boolean>("enabled") ?: false, call.argument<String>("address"),
+                                call.argument<String>("station"), call.argument<Boolean>("stop") ?: false))
                         } catch (e: Exception) { result.error("BLUETOOTH", e.message, null) }
                     }
+                    "scheduleRead" -> result.success(RadioSchedule.read(this))
+                    "scheduleSave" -> result.success(RadioSchedule.save(this, call.arguments as String))
                     "alarmRead" -> result.success(RadioAlarm.read(this))
                     "alarmPermission" -> {
                         try {

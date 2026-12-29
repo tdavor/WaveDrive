@@ -21,6 +21,7 @@ import 'car_media.dart';
 import 'admob_footer.dart';
 
 part 'features.dart';
+part 'automation.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
@@ -450,6 +451,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
               final prefs=await SharedPreferences.getInstance();await prefs.setBool('auto_resume',value);
             },
           ),
+          ListTile(leading:Icon(Icons.event_repeat,color:cyan),title:Text(scheduleTitle),onTap:schedulePage),
           ListTile(leading:Icon(Icons.alarm,color:cyan),title:Text(tr('Radio alarm','Radioalarm','Radio alarm')),onTap:radioAlarmPage),
           ListTile(leading:Icon(Icons.equalizer,color:cyan),title:const Text('Equalizer'),onTap:equalizerPage),
           ListTile(leading:Icon(Icons.folder_copy_outlined,color:cyan),title:Text(tr('Favorite groups','Favoritgrupper','Grupe favorita')),onTap:favoriteGroupsPage),
@@ -459,7 +461,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           ListTile(leading:Icon(Icons.widgets_outlined,color:cyan),title:Text(tr('Home screen widget','Startskärmswidget','Widget početnog zaslona')),subtitle:Text(tr('Long-press the Android home screen, choose Widgets and WaveDrive.','Håll ned på Androids startskärm, välj Widgetar och WaveDrive.','Dugo pritisni početni zaslon Androida, odaberi Widgeti i WaveDrive.'))),
           ListTile(leading:Icon(Icons.bar_chart,color:cyan),title:Text(tr('Listening statistics','Lyssningsstatistik','Statistika slušanja')),onTap:listeningStatisticsPage),
           ListTile(leading:Icon(Icons.add_circle_outline,color:cyan),title:Text(tr('Custom stations','Egna stationer','Vlastite stanice')),onTap:customStationsPage),
-          ListTile(leading:Icon(Icons.bluetooth_audio,color:cyan),title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),onTap:bluetoothPage),
+          ListTile(leading:Icon(Icons.bluetooth_audio,color:cyan),title:const Text('Smart Car Mode'),subtitle:Text(tr('Bluetooth profiles','Bluetooth-profiler','Bluetooth profili')),onTap:bluetoothPage),
           ListTile(leading:Icon(Icons.info_outline,color:cyan),title:Text(tr('Stream information','Ströminformation','Informacije o streamu')),onTap:current==null?null:()=>streamInfo(current!)),
           ListTile(leading:Icon(Icons.palette_outlined,color:cyan),title:Text(tr('Appearance','Utseende','Izgled')),onTap:()async{await appearancePage();if(ctx.mounted)refresh((){});}),
           ListTile(leading:Icon(Icons.new_releases_outlined,color:cyan),title:Text(tr("What's new","Nyheter","Što je novo")),onTap:()=>showWhatsNew(manual:true)),

@@ -71,6 +71,8 @@ copyfile('android-support/StationArtworkProvider.kt',activity.with_name('Station
 copyfile('android-support/RadioExtras.kt',activity.with_name('RadioExtras.kt'))
 copyfile('android-support/WaveUpdateInstaller.kt',activity.with_name('WaveUpdateInstaller.kt'))
 copyfile('android-support/WaveBluetooth.kt',activity.with_name('WaveBluetooth.kt'))
+for src in ['WeeklyTime.java','RadioSchedule.kt']:
+    copyfile('android-support/'+src,activity.with_name(src))
 g=Path('android/app/build.gradle.kts')
 gradle=g.read_text()
 debug='signingConfig = signingConfigs.getByName("debug")'

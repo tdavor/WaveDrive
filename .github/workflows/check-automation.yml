@@ -1,0 +1,31 @@
+name: Check radio automation
+on:
+  push:
+    branches: [feature/smart-car-schedule]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+      - run: |
+          flutter config --jdk-dir="$JAVA_HOME"
+          flutter pub get
+          flutter test
+          flutter analyze --no-fatal-infos lib
+      - name: Compile Android with a disposable test key
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          export WAVEDRIVE_KEYSTORE="$RUNNER_TEMP/test.p12"
+          export WAVEDRIVE_KEYSTORE_PASSWORD=testing
+          keytool -genkeypair -alias wavedrive -keyalg RSA -keystore "$WAVEDRIVE_KEYSTORE" -storepass testing -dname CN=Test
+          bash scripts/build-apk.sh
