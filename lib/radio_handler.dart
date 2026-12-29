@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
+import 'automation_policy.dart';
 import 'smart_stream.dart';
 import 'listening_store.dart';
 import 'car_artwork.dart';
@@ -477,7 +478,49 @@ class RadioHandler extends BaseAudioHandler {
     }
     return null;
   }
+  String? _carAddress;
+  Future<void> _automation(String id, String raw) async {
+    final event=jsonDecode(raw) as Map<String,dynamic>;
+    final address=event['address'] as String?;
+    if(id=='wave:detach'){
+      if(address==null || (_carAddress!=null && _carAddress!=address))return;
+      _carAddress=null;
+      if(event['stop']==true && !_alarmPlayback)await stop();
+      return;
+    }
+    if(id=='wave:car'){
+      if(address==null)return;
+      _carAddress=address;
+    }
+    if(_alarmPlayback)return;
+    if(id=='wave:schedule' && event['station']==null){
+      await stop();
+      return;
+    }
+    final intent=++_intentSerial;
+    final prefs=await SharedPreferences.getInstance();
+    final explicit=event['station'] as String?;
+    final recent=await stored('recent');
+    final favorites=await stored('favorites');
+    final custom=await stored('custom_stations');
+    if(intent!=_intentSerial || _alarmPlayback || (address!=null && address!=_carAddress))return;
+    final selected=automationStation(fixed:explicit,
+      remembered:address==null?null:prefs.getString('car_last_$address'),
+      current:current,recent:recent,custom:custom);
+    if(selected==null)return;
+    if(_wanted && current?.id==selected.id && current?.url==selected.url){
+      if(address!=null)await prefs.setString('car_last_$address',jsonEncode(selected.toJson()));
+      return;
+    }
+    final queue=favorites.any((s)=>s.id==selected.id)?favorites:recent;
+    await select(selected,[selected,...queue.where((s)=>s.id!=selected.id)]);
+  }
   @override Future<void> playFromMediaId(String mediaId,[Map<String,dynamic>? extras]) async {
+    final event=extras?['waveEvent'];
+    if(event is String && const {'wave:car','wave:detach','wave:schedule'}.contains(mediaId)){
+      try{await _automation(mediaId,event);}catch(_){print('WaveDrive: invalid playback event');}
+      return;
+    }
     final intent=++_intentSerial;
     final alarm=extras?['alarmStation'];
     if(alarm!=null){
@@ -551,6 +594,8 @@ class RadioHandler extends BaseAudioHandler {
       }
       final recent=[entry,...(await stored('recent')).where((x)=>x.id!=s.id)].take(50);
       if(!_valid(generation))return;
+      final address=_carAddress;
+      if(address!=null && !_alarmPlayback)await p.setString('car_last_$address',jsonEncode(entry.toJson()));
       await p.setString('recent',jsonEncode(recent.map((x)=>x.toJson()).toList()));
       refreshChildren('recent');historyChanged.add(historyChanged.value+1);
     }catch(e){print('WaveDrive: history update failed: $e');}

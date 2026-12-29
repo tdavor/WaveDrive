@@ -39,6 +39,14 @@ object RadioCommands {
                         val controller = MediaControllerCompat(ctx, browser!!.sessionToken)
                         val controls = controller.transportControls
                         when (command) {
+                            "car", "detach", "schedule" -> {
+                                val payload = station ?: "{}"
+                                if (command == "schedule" || WaveBluetooth.current(ctx, payload)) {
+                                    controls.playFromMediaId("wave:$command", Bundle().apply {
+                                        putString("waveEvent", payload)
+                                    })
+                                }
+                            }
                             "alarm" -> {
                                 val json = JSONObject(station ?: "{}")
                                 val extras = Bundle().apply { putString("alarmStation", station) }
@@ -89,7 +97,7 @@ object RadioAlarm {
         if (!saved) schedule(c)
         return saved
     }
-    private fun validStation(raw: String?): Boolean = runCatching {
+    fun validStation(raw: String?): Boolean = runCatching {
         val json = JSONObject(raw ?: "")
         val uri = android.net.Uri.parse(json.getString("url_resolved"))
         json.getString("stationuuid").isNotBlank() && json.getString("name").isNotBlank() &&
@@ -138,7 +146,16 @@ object RadioAlarm {
 
 class RadioAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == RadioSchedule.ACTION) {
+            val rule = RadioSchedule.take(context, intent) ?: return
+            val pending = goAsync()
+            try { RadioCommands.send(context, "schedule", rule.toString()) { pending.finish() } }
+            catch (_: Exception) { pending.finish() }
+            return
+        }
         if (intent.action != "com.wavedrive.ALARM") {
+            RadioSchedule.restore(context)
+            if (intent.action == Intent.ACTION_BOOT_COMPLETED) WaveBluetooth.reset(context)
             RadioAlarm.schedule(context)
             return
         }

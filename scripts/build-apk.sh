@@ -71,6 +71,10 @@ copyfile('android-support/StationArtworkProvider.kt',activity.with_name('Station
 copyfile('android-support/RadioExtras.kt',activity.with_name('RadioExtras.kt'))
 copyfile('android-support/WaveUpdateInstaller.kt',activity.with_name('WaveUpdateInstaller.kt'))
 copyfile('android-support/WaveBluetooth.kt',activity.with_name('WaveBluetooth.kt'))
+copyfile('android-support/RadioSchedule.kt',activity.with_name('RadioSchedule.kt'))
+java_dir=Path('android/app/src/main/java/com/wavedrive/wavedrive')
+java_dir.mkdir(parents=True,exist_ok=True)
+copyfile('android-support/WeeklyTime.java',java_dir/'WeeklyTime.java')
 g=Path('android/app/build.gradle.kts')
 gradle=g.read_text()
 debug='signingConfig = signingConfigs.getByName("debug")'

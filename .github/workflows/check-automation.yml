@@ -1,0 +1,21 @@
+name: Weekly time tests
+on:
+  pull_request:
+    paths:
+      - 'android-support/WeeklyTime.java'
+      - 'test/android/**'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check weekly recurrence
+        run: |
+          javac -d "$RUNNER_TEMP" android-support/WeeklyTime.java test/android/WeeklyTimeTest.java
+          java -cp "$RUNNER_TEMP" com.wavedrive.wavedrive.WeeklyTimeTest

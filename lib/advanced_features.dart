@@ -348,41 +348,6 @@ extension AdvancedWaveFeatures on _RadioHomeState {
     )));
   }
 
-  Future<void> bluetoothPage() async {
-    Map<String,dynamic> state={};
-    try{state=await _RadioHomeState._batteryChannel.invokeMapMethod<String,dynamic>('bluetoothRead')??{};}catch(_){}
-    if(!mounted)return;
-    var enabled=state['enabled']==true;
-    String? address=state['address'] as String?;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>Theme(data:radioTheme,child:StatefulBuilder(builder:(ctx,refresh){
-      final devices=(state['devices'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e as Map)).toList();
-      final allowed=state['allowed']==true;
-      final selected=devices.any((e)=>e['address']==address)?address:null;
-      Future<void> reload()async{
-        try{
-          final next=await _RadioHomeState._batteryChannel.invokeMapMethod<String,dynamic>('bluetoothRead')??{};
-          if(ctx.mounted)refresh(()=>state=next);
-        }catch(_){}
-      }
-      return Scaffold(bottomNavigationBar:const WaveAdFooter(),appBar:AppBar(title:Text(tr('Bluetooth auto play','Automatisk Bluetooth-uppspelning','Bluetooth automatska reprodukcija')),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),
-        body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
-          Text(tr('Automatically resume the last station when the selected paired audio device connects. Android and device restrictions may prevent background playback.','Återuppta senaste stationen när vald parkopplad ljudenhet ansluts. Android- och enhetsbegränsningar kan hindra uppspelning i bakgrunden.','Automatski pokreni posljednju stanicu kada se spoji odabrani upareni audio uređaj. Android i uređaj mogu ograničiti pokretanje u pozadini.')),
-          if(!allowed)FilledButton(onPressed:()async{try{await _RadioHomeState._batteryChannel.invokeMethod<bool>('bluetoothPermission');await reload();}catch(_){}},child:Text(tr('Allow nearby devices','Tillåt enheter i närheten','Dopusti uređaje u blizini'))),
-          const SizedBox(height:12),
-          DropdownButton<String>(value:selected,isExpanded:true,hint:Text(tr('Choose a paired device','Välj parkopplad enhet','Odaberi upareni uređaj')),items:[for(final e in devices)DropdownMenuItem(value:e['address'] as String,child:Text('${e['name']}',overflow:TextOverflow.ellipsis))],onChanged:allowed?(v)=>refresh(()=>address=v):null),
-          if(allowed&&devices.isEmpty)Text(tr('Pair a car or speaker in Android Bluetooth settings first.','Parkoppla en bil eller högtalare i Androids Bluetooth-inställningar först.','Prvo upari automobil ili zvučnik u Android Bluetooth postavkama.')),
-          SwitchListTile(title:Text(tr('Auto play','Automatisk uppspelning','Automatska reprodukcija')),value:enabled,onChanged:allowed?(v)=>refresh(()=>enabled=v):null),
-          const SizedBox(height:12),FilledButton(onPressed:enabled&&(!allowed||selected==null)?null:()async{
-            try{
-              final saved=await _RadioHomeState._batteryChannel.invokeMethod<bool>('bluetoothSave',{'enabled':enabled,'address':selected});
-              if(saved==true&&ctx.mounted){Navigator.pop(ctx);return;}
-            }catch(_){}
-            if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(tr('Could not save Bluetooth settings','Kunde inte spara Bluetooth-inställningar','Bluetooth postavke nije moguće spremiti'))));
-          },child:Text(tr('Save','Spara','Spremi'))),
-        ])));
-    }))));
-  }
-
   Future<void> appearancePage() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(route)=>StatefulBuilder(builder:(ctx,refresh){
       Future<void> persist()async{
