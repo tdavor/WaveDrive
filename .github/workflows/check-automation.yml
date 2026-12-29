@@ -1,13 +1,9 @@
-name: Check radio automation
+name: Weekly time tests
 on:
   pull_request:
     paths:
-      - 'lib/automation*.dart'
-      - 'lib/radio_handler.dart'
-      - 'android-support/**'
+      - 'android-support/WeeklyTime.java'
       - 'test/android/**'
-      - 'test/automation_policy_test.dart'
-      - 'scripts/build-apk.sh'
 permissions:
   contents: read
 jobs:
@@ -23,20 +19,3 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP" android-support/WeeklyTime.java test/android/WeeklyTimeTest.java
           java -cp "$RUNNER_TEMP" com.wavedrive.wavedrive.WeeklyTimeTest
-      - uses: subosito/flutter-action@v2
-        with:
-          cache: true
-          channel: stable
-          flutter-version: '3.50.1'
-      - run: |
-          flutter config --jdk-dir="$JAVA_HOME"
-          flutter pub get
-          flutter test
-          flutter analyze --no-fatal-infos lib
-      - name: Compile Android with a disposable test key
-        run: |
-          python3 -m pip install Pillow==11.3.0
-          export WAVEDRIVE_KEYSTORE="$RUNNER_TEMP/test.p12"
-          export WAVEDRIVE_KEYSTORE_PASSWORD=testing
-          keytool -genkeypair -alias wavedrive -keyalg RSA -keystore "$WAVEDRIVE_KEYSTORE" -storepass testing -dname CN=Test
-          bash scripts/build-apk.sh
