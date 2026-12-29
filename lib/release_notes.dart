@@ -14,6 +14,10 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.4.0',[
+    ReleaseChange('Smart Car Mode remembers your station for each car and can stop playback on disconnect.','Smart Car Mode minns din station för varje bil och kan stoppa uppspelningen vid frånkoppling.','Smart Car Mode pamti stanicu za svaki auto i po želji zaustavlja reprodukciju pri odspajanju.'),
+    ReleaseChange('Schedule stations and stop times by day of the week.','Schemalägg stationer och stopptider för olika veckodagar.','Odaberi dane i vrijeme za pokretanje, promjenu i zaustavljanje stanice.'),
+  ]),
   ReleaseNotes('1.3.0',[
     ReleaseChange('Smart Stream: try backup streams and optionally save mobile data.','Smart Stream: prova reservströmmar och spara mobildata om du vill.','Smart Stream: rezervni streamovi i opcionalna štednja mobilnih podataka.'),
     ReleaseChange('Share a station from the player or long-press a station for a link and QR code.','Dela från spelaren eller håll in en station för länk och QR-kod.','Podijeli stanicu iz playera ili je dugo pritisni za poveznicu i QR kod.'),

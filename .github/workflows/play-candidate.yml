@@ -1,0 +1,77 @@
+name: WaveDrive Play candidate 1.4.0 (36)
+on:
+  push:
+    branches: [build/wavedrive-play-1.4.0-36]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Select JDK 21 for Flutter and Gradle
+        run: |
+          java -version
+          flutter config --jdk-dir="$JAVA_HOME"
+      - name: Install branding build dependency
+        run: python3 -m pip install Pillow==11.3.0
+      - name: Test search, release history and local listening data
+        run: |
+          flutter pub get
+          flutter test
+      - name: Prepare persistent APK signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.WAVEDRIVE_KEYSTORE_BASE64 }}
+          WAVEDRIVE_KEYSTORE_PASSWORD: ${{ secrets.WAVEDRIVE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$WAVEDRIVE_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Configure WAVEDRIVE_KEYSTORE_BASE64 and WAVEDRIVE_KEYSTORE_PASSWORD repository secrets. See docs/SIGNING.md."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/wavedrive.p12"
+          echo "WAVEDRIVE_KEYSTORE=$RUNNER_TEMP/wavedrive.p12" >> "$GITHUB_ENV"
+      - name: Build signed Play App Bundle
+        env:
+          BUILD_PLAY_BUNDLE: '1'
+          BUILD_UPDATE_FIXTURE: '0'
+          WAVEDRIVE_ADMOB_APP_ID: ${{ vars.WAVEDRIVE_ADMOB_APP_ID || 'ca-app-pub-5491165047819615~4331197364' }}
+          WAVEDRIVE_ADMOB_BANNER_ID: ${{ vars.WAVEDRIVE_ADMOB_BANNER_ID || 'ca-app-pub-5491165047819615/8231923086' }}
+          WAVEDRIVE_KEYSTORE_PASSWORD: ${{ secrets.WAVEDRIVE_KEYSTORE_PASSWORD }}
+        run: |
+          sed -i '/^flutter build apk --release --split-per-abi /d' scripts/build-apk.sh
+          bash scripts/build-apk.sh
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/wavedrive.p12"
+
+      - name: Verify Play upload
+        run: |
+          set -eu
+          cp build/app/outputs/bundle/release/app-release.aab WaveDrive-v1.4.0.aab
+          f=WaveDrive-v1.4.0.aab
+          jarsigner -verify "$f" | grep -F 'jar verified.'
+          unzip -tq "$f"
+          keytool -printcert -jarfile "$f" | grep SHA256
+          sha256sum "$f"
+          unzip -p "$f" base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/manifest.pb"
+          grep -aFq 'com.wavedrive.wavedrive' "$RUNNER_TEMP/manifest.pb"
+          grep -aFq '1.4.0' "$RUNNER_TEMP/manifest.pb"
+          if grep -aEq 'REQUEST_INSTALL_PACKAGES|UPDATE_PACKAGES_WITHOUT_USER_ACTION' "$RUNNER_TEMP/manifest.pb"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WaveDrive-v1.4.0-Play-Bundle
+          path: WaveDrive-v1.4.0.aab
+          compression-level: 0
+          if-no-files-found: error
