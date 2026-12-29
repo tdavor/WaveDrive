@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
+import 'automation_policy.dart';
 import 'smart_stream.dart';
 import 'listening_store.dart';
 import 'car_artwork.dart';
@@ -499,22 +500,14 @@ class RadioHandler extends BaseAudioHandler {
     final intent=++_intentSerial;
     final prefs=await SharedPreferences.getInstance();
     final explicit=event['station'] as String?;
-    final saved=explicit??(address==null?null:prefs.getString('car_last_$address'));
-    var target=Station.decodeOne(saved);
     final recent=await stored('recent');
     final favorites=await stored('favorites');
-    if(target!=null && target.id.startsWith('custom:')){
-      final local=await stored('custom_stations');
-      final key=target.id;
-      target=local.where((s)=>s.id==key).firstOrNull;
-    }
-    if(intent!=_intentSerial || _alarmPlayback)return;
-    if(target==null){
-      if(explicit!=null || address==null)return;
-      target=current??recent.firstOrNull;
-    }
-    if(target==null)return;
-    final selected=target;
+    final custom=await stored('custom_stations');
+    if(intent!=_intentSerial || _alarmPlayback || (address!=null && address!=_carAddress))return;
+    final selected=automationStation(fixed:explicit,
+      remembered:address==null?null:prefs.getString('car_last_$address'),
+      current:current,recent:recent,custom:custom);
+    if(selected==null)return;
     if(_wanted && current?.id==selected.id && current?.url==selected.url){
       if(address!=null)await prefs.setString('car_last_$address',jsonEncode(selected.toJson()));
       return;

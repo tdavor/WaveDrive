@@ -120,17 +120,12 @@ extension RadioAutomation on _RadioHomeState {
             if(owner.mounted)ScaffoldMessenger.of(owner).showSnackBar(SnackBar(content:Text(message)));
           }
           try{
-            final used=<int,int>{};
-            for(final rule in next.where((e)=>e['enabled']==true)){
-              final m=rule['minute'] as int, days=rule['days'] as int;
-              if(((used[m]??0)&days)!=0){
-                error(tr('This time is already used on a selected day.',
-                  'Tiden används redan en vald dag.','Termin je već zauzet na jedan od odabranih dana.'));
-                return false;
-              }
-              used[m]=(used[m]??0)|days;
+            if(overlappingEvents(next)){
+              error(tr('This time is already used on a selected day.',
+                'Tiden används redan en vald dag.','Termin je već zauzet na jedan od odabranih dana.'));
+              return false;
             }
-            if(used.isNotEmpty){
+            if(next.any((e)=>e['enabled']==true)){
               final info=await channel.invokeMapMethod<String,dynamic>('alarmRead');
               if(info?['allowed']!=true){
                 error(tr('Allow alarms, then return and save again.','Tillåt alarm, gå tillbaka och spara igen.',

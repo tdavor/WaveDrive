@@ -1,7 +1,13 @@
 name: Check radio automation
 on:
-  push:
-    branches: [feature/smart-car-schedule]
+  pull_request:
+    paths:
+      - 'lib/automation*.dart'
+      - 'lib/radio_handler.dart'
+      - 'android-support/**'
+      - 'test/android/**'
+      - 'test/automation_policy_test.dart'
+      - 'scripts/build-apk.sh'
 permissions:
   contents: read
 jobs:
@@ -13,8 +19,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Check weekly recurrence
+        run: |
+          javac -d "$RUNNER_TEMP" android-support/WeeklyTime.java test/android/WeeklyTimeTest.java
+          java -cp "$RUNNER_TEMP" com.wavedrive.wavedrive.WeeklyTimeTest
       - uses: subosito/flutter-action@v2
         with:
+          cache: true
           channel: stable
           flutter-version: '3.50.1'
       - run: |
