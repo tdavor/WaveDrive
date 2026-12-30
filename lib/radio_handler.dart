@@ -474,7 +474,7 @@ class RadioHandler extends BaseAudioHandler {
         final prefs=await SharedPreferences.getInstance();
         final home=prefs.getString(homeCountryKey)??'';
         final list=home.isEmpty?(await euPage(api,0)).stations:await api.search('',home);
-        if((prefs.getString(homeCountryKey)??'')!=home)return getChildren('popular');
+        if((prefs.getString(homeCountryKey)??'')!=home)return await getChildren('popular');
         _browseFetched['popular']=DateTime.now();
         return _remember('popular',catalogResults(list,home:true,code:home));
       }

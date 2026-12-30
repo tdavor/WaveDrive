@@ -39,6 +39,8 @@ jobs:
                   request=urllib.request.Request('https://'+host+'.api.radio-browser.info/json/countries?hidebroken=true', headers={'User-Agent':'WaveDrive/1.5.0'})
                   data=json.load(urllib.request.urlopen(request,timeout=8))
                   print('Country data:',len(data),data[0])
+                  codes={r['iso_3166_1'] for r in data if r.get('iso_3166_1') and int(r['stationcount'])>0}
+                  print('Known regions:',len(codes), 'Unmapped codes:',sorted(c for c in codes if ('"'+c+'":') not in open('lib/country_labels.dart').read()))
                   break
               except Exception as e:
                   print('Directory probe:',str(e))
