@@ -14,6 +14,11 @@ class ReleaseNotes {
 }
 
 const releaseHistory = <ReleaseNotes>[
+  ReleaseNotes('1.5.0',[
+    ReleaseChange('Choose your home country on first launch or explore EU stations. Change your choice in Settings.','Välj ditt land vid första starten eller utforska stationer från EU. Du kan ändra ditt val i Inställningar.','Pri prvom pokretanju odaberi početnu državu ili istraži stanice iz EU-a. Izbor možeš promijeniti u postavkama.'),
+    ReleaseChange('Browse countries worldwide with flags on your phone and in Android Auto.','Bläddra bland länder i hela världen med flaggor på mobilen och i Android Auto.','Pregledaj države iz cijelog svijeta sa zastavama na telefonu i u Android Autu.'),
+    ReleaseChange('Search by country, load more stations and see fewer duplicate results.','Sök efter land, visa fler stationer och få färre dubbletter.','Pretraži države i učitaj više stanica uz automatsko uklanjanje duplikata.'),
+  ]),
   ReleaseNotes('1.4.0',[
     ReleaseChange('Smart Car Mode remembers your station for each car and can stop playback on disconnect.','Smart Car Mode minns din station för varje bil och kan stoppa uppspelningen vid frånkoppling.','Smart Car Mode pamti stanicu za svaki auto i po želji zaustavlja reprodukciju pri odspajanju.'),
     ReleaseChange('Schedule stations and stop times by day of the week.','Schemalägg stationer och stopptider för olika veckodagar.','Odaberi dane i vrijeme za pokretanje, promjenu i zaustavljanje stanice.'),

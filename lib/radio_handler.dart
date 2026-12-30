@@ -7,6 +7,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'radio_api.dart';
+import 'country_catalog.dart';
+import 'country_labels.dart';
 import 'automation_policy.dart';
 import 'smart_stream.dart';
 import 'listening_store.dart';
@@ -77,11 +79,18 @@ class RadioHandler extends BaseAudioHandler {
       _broadcast();
     }catch(_){}
   });
+  void homeChanged(){
+    _browseFetched.remove('popular');
+    _browseLists.remove('popular');
+    refreshChildren('countries');
+    refreshChildren('popular');
+  }
   Future<void> setCarLanguage(String language)async{
     _language=language;
     _broadcast();
     refreshChildren(AudioService.browsableRootId);
     refreshChildren('discover');
+    refreshChildren('countries');
   }
   Future<List<String>> carPresetIds()=>_favoriteWrites.run(()async{
     final p=await SharedPreferences.getInstance();await p.reload();
@@ -403,9 +412,6 @@ class RadioHandler extends BaseAudioHandler {
       queue.add(_active.map(_queueItem).toList());
     }
   }
-  static const _countries=<String,List<String>>{
-    'SE':['Sweden','Sverige','Švedska'],'HR':['Croatia','Kroatien','Hrvatska'],'GB':['United Kingdom','Storbritannien','Ujedinjeno Kraljevstvo'],'DE':['Germany','Tyskland','Njemačka'],'US':['USA','USA','SAD'],'IT':['Italy','Italien','Italija'],'FR':['France','Frankrike','Francuska'],'NO':['Norway','Norge','Norveška'],'DK':['Denmark','Danmark','Danska'],'FI':['Finland','Finland','Finska'],'BA':['Bosnia and Herzegovina','Bosnien och Hercegovina','Bosna i Hercegovina'],'RS':['Serbia','Serbien','Srbija'],'SI':['Slovenia','Slovenien','Slovenija'],'ES':['Spain','Spanien','Španjolska'],'PL':['Poland','Polen','Poljska'],'AU':['Australia','Australien','Australija'],'CA':['Canada','Kanada','Kanada'],'JP':['Japan','Japan','Japan'],'BR':['Brazil','Brasilien','Brazil'],'IN':['India','Indien','Indija'],
-  };
   static const _genres=<String,List<String>>{
     'news':['News','Nyheter','Vijesti'],'pop':['Pop','Pop','Pop'],'rock':['Rock','Rock','Rock'],'dance':['Dance','Dans','Dance'],'jazz':['Jazz','Jazz','Jazz'],'classical':['Classical','Klassiskt','Klasična'],'80s':['80s','80-tal','80-e'],'90s':['90s','90-tal','90-e'],'local':['Local','Lokalt','Lokalno'],
   };
@@ -416,14 +422,32 @@ class RadioHandler extends BaseAudioHandler {
     final raw=p.get(key);return Station.decodeList(raw is String?raw:null);
   }
   @override Future<List<MediaItem>> getChildren(String parentMediaId,[Map<String,dynamic>? options]) async {
-    if(parentMediaId==AudioService.browsableRootId||parentMediaId=='discover'||parentMediaId=='countries'||parentMediaId=='genres'){
+    if(parentMediaId==AudioService.browsableRootId||parentMediaId=='discover'||parentMediaId=='countries'||parentMediaId.startsWith('region:')||parentMediaId=='genres'){
       final p=await SharedPreferences.getInstance();await p.reload();
       final lang=p.getString('language')??'en';
       String tr(String en,String sv,String hr)=>lang=='sv'?sv:lang=='hr'?hr:en;
-      if(parentMediaId=='countries'||parentMediaId=='genres'){
-        final groups=parentMediaId=='countries'?_countries:_genres;
-        final prefix=parentMediaId=='countries'?'country:':'genre:';
-        return groups.entries.map((entry)=>_folder(prefix+entry.key,tr(entry.value[0],entry.value[1],entry.value[2]))).toList();
+      if(parentMediaId=='genres'){
+        return _genres.entries.map((entry)=>_folder('genre:'+entry.key,tr(entry.value[0],entry.value[1],entry.value[2]))).toList();
+      }
+      if(parentMediaId=='countries'||parentMediaId.startsWith('region:')){
+        final cached=CountryCatalog.cached(p);
+        if(parentMediaId=='countries'){
+          unawaited(CountryCatalog.refresh(p).then((next){
+            if(next.join()!=cached.join())refreshChildren('countries');
+          }));
+        }
+        final home=p.getString(homeCountryKey)??'';
+        MediaItem folder(String code)=>_folder('country:$code','${flagFor(code)}  ${countryLabel(code,lang)}');
+        final codes=sortedCountries(cached,lang);
+        final groups=countryGroups(codes,lang);
+        if(parentMediaId=='countries'){
+          return [
+            if(countryLabels.containsKey(home))folder(home),
+            for(final group in groups.entries)
+              _folder('region:'+group.key,group.key),
+          ];
+        }
+        return (groups[parentMediaId.substring(7)]??<String>[]).map(folder).toList();
       }
       final ids=parentMediaId=='discover'?carDiscoverFolders:carRootFolders;
       return ids.map((id)=>_folder(id,carFolderLabel(id,lang))).toList();
@@ -447,17 +471,22 @@ class RadioHandler extends BaseAudioHandler {
       if(parentMediaId=='popular'){
         final fetched=_browseFetched['popular'];
         if(fetched!=null&&DateTime.now().difference(fetched)<const Duration(minutes:5))return _remember('popular',_browseLists['popular']??[]);
-        final list=await api.search('','');_browseFetched['popular']=DateTime.now();return _remember('popular',list);
+        final prefs=await SharedPreferences.getInstance();
+        final home=prefs.getString(homeCountryKey)??'';
+        final list=home.isEmpty?(await euPage(api,0)).stations:await api.search('',home);
+        if((prefs.getString(homeCountryKey)??'')!=home)return getChildren('popular');
+        _browseFetched['popular']=DateTime.now();
+        return _remember('popular',catalogResults(list,home:true,code:home));
       }
       if(parentMediaId.startsWith('country:')||parentMediaId.startsWith('genre:')){
         final value=parentMediaId.substring(parentMediaId.indexOf(':')+1);
         final country=parentMediaId.startsWith('country:');
-        if(!(country?_countries:_genres).containsKey(value))return [];
+        if(!(country?countryLabels:_genres).containsKey(value))return [];
         final cached=_browseLists[parentMediaId];
         final fetched=_browseFetched[parentMediaId];
         if(cached!=null&&fetched!=null&&DateTime.now().difference(fetched)<const Duration(minutes:5))return _remember(parentMediaId,cached);
         final list=await api.search('',country?value:'',tag:country?'':value);
-        _browseFetched[parentMediaId]=DateTime.now();return _remember(parentMediaId,list);
+        _browseFetched[parentMediaId]=DateTime.now();return _remember(parentMediaId,uniqueStations(list));
       }
       return [];
     }catch(_){return (_browseLists[parentMediaId]??[]).map((s)=>_browseItem(s,parentMediaId)).toList();}
@@ -741,5 +770,5 @@ class RadioHandler extends BaseAudioHandler {
       await equalizer.setEnabled(true).timeout(const Duration(seconds:2));
     }catch(e){print('WaveDrive equalizer unavailable: $e');}
   }
-  @override Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) async => _remember('search',await api.search(query,''));
+  @override Future<List<MediaItem>> search(String query,[Map<String,dynamic>? extras]) async => _remember('search',uniqueStations(await api.search(query,'')));
 }

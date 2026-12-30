@@ -17,16 +17,19 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audio_session/audio_session.dart';
 import 'radio_api.dart';
+import 'country_catalog.dart';
+import 'country_labels.dart';
 import 'automation_policy.dart';
 import 'car_media.dart';
 import 'admob_footer.dart';
 
 part 'features.dart';
+part 'country_picker.dart';
 part 'automation.dart';
 part 'advanced_features.dart';
 
 late RadioHandler radio;
-const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.4.0');
+const appVersion=String.fromEnvironment('WAVEDRIVE_APP_VERSION',defaultValue:'1.5.0');
 // Only the unpublished, ad-free CI fixture uses this mode.
 const updateTestFixture=bool.fromEnvironment('WAVEDRIVE_UPDATE_FIXTURE',defaultValue:false);
 const privacyUrl='https://github.com/tdavor/WaveDrive/blob/main/docs/PRIVACY.md';
@@ -103,6 +106,12 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   String country='',lang='en',error='';
   int tab=0, request=0;
   int _homeReset=0;
+  String _homeCountry='';
+  bool _needsCountry=false, _homeView=true;
+  bool get _recommendations=>_homeView && _lastQuery.isEmpty;
+  bool _canLoadMore=false, _fetchingMore=false;
+  int _nextOffset=0;
+  String _lastQuery='';
   final _songHistoryQuery=TextEditingController();
   String _songHistoryFilter='';
   List<Map<String,dynamic>> _songHistoryRows=[];
@@ -119,14 +128,15 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       query.clear();
       setState((){
         tab=0;
-        country='';
+        country=_homeCountry;
+        _homeView=true;
         stations=[];
         error='';
         loading=true;
         _homeReset++;
       });
       // search() synchronously cancels the previous request and advances its
-      // request ID before awaiting the unfiltered worldwide popular stations.
+      // request ID before awaiting the saved home country's stations.
       unawaited(search());
       return;
     }
@@ -177,6 +187,10 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       return;
     }
     if(autoResume&&recent.isNotEmpty&&radio.current==null){unawaited(radio.select(recent.first,List<Station>.of(recent)));}
+    if(_needsCountry){
+      await _changeHome(welcome:true);
+      if(!mounted)return;
+    }
     unawaited(startupChecks());
     await search();
   }
@@ -195,6 +209,9 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
       return result;
     }
     if(!mounted)return;
+    final savedCountry=p.get(homeCountryKey);
+    _needsCountry=savedCountry is! String || (savedCountry.isNotEmpty&&!countryLabels.containsKey(savedCountry));
+    if(!_needsCountry)country=_homeCountry=savedCountry as String;
     _favoriteSongs.value=FavoriteSongsStore.read(p);
     _favoriteSongsReady=true;
     setState((){favorites=read('favorites');recent=read('recent');customStations=read('custom_stations');lang=p.get('language') is String?p.get('language') as String:'en';autoResume=p.get('auto_resume')==true;
@@ -261,13 +278,50 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
     _searchCancellation?.cancel();
     final cancellation=SearchCancellation();_searchCancellation=cancellation;
     final id=++request;
-    setState((){loading=true;error='';});
-    final term=query.text.trim().toLowerCase();
-    final selectedCountry=country.isEmpty?'':countryName(country).toLowerCase();
-    final local=customStations.where((s)=>(term.isEmpty||s.name.toLowerCase().contains(term))&&(selectedCountry.isEmpty||s.country.toLowerCase()==selectedCountry||s.country.toLowerCase()==country.toLowerCase())).toList();
-    try {final result=await api.search(query.text,country,cancellation:cancellation);if(mounted&&id==request)setState(()=>stations=[...local,...result.where((s)=>!local.any((x)=>x.url==s.url))]);}
-    catch(_){if(mounted&&id==request)setState((){stations=local;if(local.isEmpty)error=tr('Directory unavailable','Radiokatalogen är otillgänglig','Katalog nije dostupan');});}
-    finally{if(mounted&&id==request)setState(()=>loading=false);}
+    setState((){
+      loading=true;error='';_canLoadMore=false;_fetchingMore=false;
+      _lastQuery=query.text.trim();
+      _nextOffset=0;
+      stations=[];
+    });
+    final term=_lastQuery.toLowerCase();
+    final local=customStations.where((s)=>(term.isEmpty||s.name.toLowerCase().contains(term))&&
+      (country.isEmpty||countryMatches(country,s.country,exact:true))).toList();
+    try {
+      final page=_recommendations&&country.isEmpty
+        ? await euPage(api,0,cancellation:cancellation)
+        : await api.page(_lastQuery,country,cancellation:cancellation);
+      if(mounted&&id==request)setState((){
+        stations=catalogResults([...local,...page.stations],home:_recommendations,code:country);
+        _nextOffset=page.count;
+        _canLoadMore=page.count>=RadioApi.pageSize;
+      });
+    }catch(_){
+      if(mounted&&id==request)setState((){
+        stations=catalogResults(local,home:_recommendations,code:country);
+        if(local.isEmpty)error=tr('Directory unavailable','Radiokatalogen är otillgänglig','Katalog nije dostupan');
+      });
+    }finally{if(mounted&&id==request)setState(()=>loading=false);}
+  }
+  Future<void> _loadMore()async{
+    if(_fetchingMore||loading||!_canLoadMore)return;
+    if(query.text.trim()!=_lastQuery){await search();return;}
+    final id=request;
+    final cancellation=SearchCancellation();
+    _searchCancellation=cancellation;
+    setState(()=>_fetchingMore=true);
+    try{
+      final page=_recommendations&&country.isEmpty
+        ? await euPage(api,_nextOffset,cancellation:cancellation)
+        : await api.page(_lastQuery,country,offset:_nextOffset,cancellation:cancellation);
+      if(mounted&&id==request)setState((){
+        stations=catalogResults([...stations,...page.stations],home:_recommendations,code:country);
+        _nextOffset+=page.count;
+        _canLoadMore=page.count>=RadioApi.pageSize;
+      });
+    }catch(_){
+      if(mounted&&id==request)_notice(tr('Could not load more stations','Kunde inte hämta fler stationer','Učitavanje dodatnih stanica nije uspjelo'));
+    }finally{if(mounted&&id==request)setState(()=>_fetchingMore=false);}
   }
   Future<void> play(Station s) async {
     setState((){current=s;error='';});
@@ -279,22 +333,7 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
   }
   @override void dispose(){WidgetsBinding.instance.removeObserver(this);_searchCancellation?.cancel();mediaSub?.cancel();historySub?.cancel();favoritesSub?.cancel();query.dispose();_songHistoryQuery.dispose();_favoriteSongs.dispose();super.dispose();}
   Widget artwork(Station s,{double size=52})=>ClipRRect(borderRadius:BorderRadius.circular(12),child:Container(width:size,height:size,color:panel,child:s.logo.startsWith('http')?Image.network(s.logo,cacheWidth:(size*3).round(),cacheHeight:(size*3).round(),fit:BoxFit.contain,errorBuilder:(_,__,___)=>Image.asset(brandLogo,fit:BoxFit.contain)):Image.asset(brandLogo,fit:BoxFit.contain)));
-  String flag(String code)=>code.isEmpty?'🌍':String.fromCharCodes(code.codeUnits.map((c)=>c+127397));
-  final codes=['SE','HR','GB','DE','US','IT','FR','NO','DK','FI','BA','RS','SI','ES','PL','AU','CA','JP','BR','IN'];
-  String countryName(String code){
-    final names=<String,List<String>>{
-      'SE':['Sweden','Sverige','Švedska'],'HR':['Croatia','Kroatien','Hrvatska'],
-      'GB':['United Kingdom','Storbritannien','Ujedinjeno Kraljevstvo'],'DE':['Germany','Tyskland','Njemačka'],
-      'US':['United States','USA','SAD'],'IT':['Italy','Italien','Italija'],'FR':['France','Frankrike','Francuska'],
-      'NO':['Norway','Norge','Norveška'],'DK':['Denmark','Danmark','Danska'],'FI':['Finland','Finland','Finska'],
-      'BA':['Bosnia and Herzegovina','Bosnien och Hercegovina','Bosna i Hercegovina'],
-      'RS':['Serbia','Serbien','Srbija'],'SI':['Slovenia','Slovenien','Slovenija'],'ES':['Spain','Spanien','Španjolska'],
-      'PL':['Poland','Polen','Poljska'],'AU':['Australia','Australien','Australija'],'CA':['Canada','Kanada','Kanada'],
-      'JP':['Japan','Japan','Japan'],'BR':['Brazil','Brasilien','Brazil'],'IN':['India','Indien','Indija'],
-    };
-    final name=names[code];return name==null?code:tr(name[0],name[1],name[2]);
-  }
-  void chooseCountry(String c){setState(()=>country=c);search();}
+  void chooseCountry(String c){setState((){country=c;_homeView=false;});search();}
   void skip(int delta){unawaited(delta<0?radio.skipToPrevious():radio.skipToNext());}
   ThemeData get radioTheme=>(lightTheme?ThemeData.light(useMaterial3:true):ThemeData.dark(useMaterial3:true)).copyWith(scaffoldBackgroundColor:background,colorScheme:ColorScheme.fromSeed(seedColor:accentPalette[accentIndex],brightness:lightTheme?Brightness.light:Brightness.dark));
   bool _updateReady=false,_updateAttempted=false,_presentingUpdate=false;
@@ -468,6 +507,11 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
           ListTile(leading:Icon(Icons.new_releases_outlined,color:cyan),title:Text(tr("What's new","Nyheter","Što je novo")),onTap:()=>showWhatsNew(manual:true)),
           const Divider(),
           Text(tr('General','Allmänt','Općenito'),style:TextStyle(color:cyan,fontWeight:FontWeight.bold)),
+          ListTile(leading:Icon(Icons.public,color:cyan),title:Text(_homeTitle),subtitle:Text(_countryText(_homeCountry,home:true)),
+            trailing:const Icon(Icons.chevron_right),onTap:()async{
+              await _changeHome();
+              if(ctx.mounted)refresh((){});
+            }),
           ListTile(leading:Icon(Icons.language,color:cyan),title:Text(tr('Language','Språk','Jezik')),trailing:DropdownButton<String>(
             value:lang,items:const [DropdownMenuItem(value:'en',child:Text('English')),DropdownMenuItem(value:'sv',child:Text('Svenska')),DropdownMenuItem(value:'hr',child:Text('Hrvatski'))],
             onChanged:(value){if(value==null||!mounted)return;setState(()=>lang=value);refresh((){});unawaited(save());},
@@ -574,22 +618,23 @@ class _RadioHomeState extends State<RadioHome> with WidgetsBindingObserver {
             const SizedBox(height:18),
             TextField(controller:query,textInputAction:TextInputAction.search,onSubmitted:(_)=>search(),decoration:InputDecoration(filled:true,fillColor:panel,prefixIcon:const Icon(Icons.search),hintText:tr('Search radio stations...','Sök radiostationer...','Traži radio stanice...'),suffixIcon:IconButton(onPressed:search,icon:const Icon(Icons.arrow_forward)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
             const SizedBox(height:8),
-            Row(children:[
-              Icon(Icons.public,color:muted,size:18),
-              const SizedBox(width:8),
-              Expanded(child:DropdownButtonHideUnderline(child:DropdownButton<String>(
-                value:country,isExpanded:true,
-                items:['',...codes].map((code)=>DropdownMenuItem(value:code,child:Text(code.isEmpty?tr('All countries','Alla länder','Sve države'):'${flag(code)}  ${countryName(code)}',overflow:TextOverflow.ellipsis))).toList(),
-                onChanged:(value){if(value!=null&&value!=country)chooseCountry(value);},
-              ))),
-            ]),
+            ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:10),
+              title:Text(_countryText(country,home:_recommendations),overflow:TextOverflow.ellipsis),
+              trailing:const Icon(Icons.expand_more),onTap:()async{
+                final value=await _pickCountry();
+                if(mounted&&value!=null&&(value!=country||_homeView))chooseCountry(value);
+              }),
           ]))),
-          SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,10),child:Text(tab==1?tr('Favorites','Favoriter','Omiljene'):tab==2?tr('Recently played','Senast spelade','Nedavno slušano'):(query.text.trim().isEmpty&&country.isEmpty?tr('Popular stations','Populära stationer','Popularne stanice'):tr('Radio stations','Radiostationer','Radio stanice')),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)))),
+          SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,10),child:Text(tab==1?tr('Favorites','Favoriter','Omiljene'):tab==2?tr('Recently played','Senast spelade','Nedavno slušano'):(_recommendations&&country.isEmpty?_euTitle:_lastQuery.isEmpty&&country.isEmpty?tr('Popular stations','Populära stationer','Popularne stanice'):tr('Radio stations','Radiostationer','Radio stanice')),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)))),
           if(tab==1)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[Expanded(child:DropdownButton<String>(isExpanded:true,value:selectedGroup??'',items:[DropdownMenuItem(value:'',child:Text(tr('All favorites','Alla favoriter','Svi favoriti'))),for(final name in favoriteGroups.keys)DropdownMenuItem(value:name,child:Text(name,overflow:TextOverflow.ellipsis))],onChanged:(v)=>setState(()=>selectedGroup=v==null||v.isEmpty?null:v))),IconButton(onPressed:favoriteGroupsPage,icon:const Icon(Icons.create_new_folder_outlined),tooltip:tr('Manage groups','Hantera grupper','Uredi grupe'))]))),
           if(loading&&tab==0)const SliverToBoxAdapter(child:LinearProgressIndicator()),
           if(tab==0&&!loading&&error.isEmpty&&stations.isEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(tr('No stations found','Inga stationer hittades','Nema pronađenih stanica')))),
           if(error.isNotEmpty)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(16),child:Text(error))),
-          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),onLongPress:()=>shareStation(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:()async{try{await radio.setFavorite(s,!liked);}catch(_){if(mounted)_notice(tr('Could not save favorite','Kunde inte spara favorit','Favorit nije spremljen'));}}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length))
+          SliverList(delegate:SliverChildBuilderDelegate((context,i){final s=list[i];final liked=favorites.any((x)=>x.id==s.id);return Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),child:ListTile(leading:artwork(s),title:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(s.country,maxLines:1),onTap:()=>openPlayer(s),onLongPress:()=>shareStation(s),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:Icon(liked?Icons.favorite:Icons.favorite_border,color:liked?cyan:muted),onPressed:()async{try{await radio.setFavorite(s,!liked);}catch(_){if(mounted)_notice(tr('Could not save favorite','Kunde inte spara favorit','Favorit nije spremljen'));}}),IconButton(onPressed:()=>openPlayer(s),icon:const Icon(Icons.play_circle_outline,size:30))])));},childCount:list.length)),
+          if(tab==0&&_canLoadMore)SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.all(12),
+            child:_fetchingMore?const LinearProgressIndicator():TextButton.icon(
+              onPressed:_loadMore,icon:const Icon(Icons.expand_more),
+              label:Text(tr('Load more stations','Visa fler stationer','Učitaj još stanica'))))),
         ])),
         if(current!=null) Container(margin:const EdgeInsets.fromLTRB(12,4,12,8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:miniPanel,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(tr('NOW PLAYING','SPELAS NU','TRENUTNO SVIRA'),style:TextStyle(color:cyan,fontSize:10,letterSpacing:1.5)),
